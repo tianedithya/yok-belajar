@@ -1,0 +1,29 @@
+{
+  "name": "yok-belajar",
+  "version": "1.0.0",
+  "description": "YOK BELAJAR! - aplikasi belajar adaptif (Web, Windows, Android)",
+  "author": "YOK BELAJAR",
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "electron .",
+    "serve": "npx http-server www -p 8080",
+    "build:win": "electron-builder --win --publish never",
+    "android:sync": "cap sync android"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^6.1.0",
+    "@capacitor/cli": "^6.1.0",
+    "@capacitor/core": "^6.1.0",
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.yokbelajar.app",
+    "productName": "YOK BELAJAR",
+    "directories": { "output": "dist" },
+    "files": ["electron/**/*", "www/**/*", "build/icon.png", "package.json"],
+    "win": { "target": ["nsis", "portable"], "icon": "build/icon.png" },
+    "nsis": { "oneClick": true, "perMachine": false, "artifactName": "YOK-BELAJAR-Setup-${version}.${ext}" },
+    "portable": { "artifactName": "YOK-BELAJAR-Portable-${version}.${ext}" }
+  }
+}
