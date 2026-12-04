@@ -1,15 +1,5 @@
 // Fungsi murni (tanpa dependensi) agar mudah diuji.
-export const TYPES = ['mc', 'isian', 'esai', 'match', 'cerita'];
-export const shuffle = a => [...a].sort(() => Math.random() - .5);
-export const typePlan = (fmt, n) => Array.from({ length: n }, (_, i) => (fmt === 'campuran' || !TYPES.includes(fmt)) ? TYPES[i % 5] : fmt);
-
-export function parseJSON(t) {
-  const s = String(t).replace(/```json|```/g, '');
-  const a = ['{', '['].map(c => s.indexOf(c)).filter(i => i >= 0);
-  if (!a.length) throw new Error('JSON tidak ditemukan');
-  const i = Math.min(...a), j = Math.max(s.lastIndexOf('}'), s.lastIndexOf(']'));
-  return JSON.parse(s.slice(i, j + 1));
-}
+export { TYPES, shuffle, typePlan, parseJSON, normQuiz } from './quizai.js';
 
 export function chunkRanges(total, size = 40) {
   const r = [];
@@ -50,29 +40,5 @@ export function merge(a = {}, b = {}) {
     if (dead.has(+pid) || !profiles.some(p => String(p.id) === pid)) continue;
     hist[pid] = byId(a.hist?.[pid] || [], b.hist?.[pid] || []);
   }
-  return { profiles, hist, mats: byId(a.mats || [], b.mats || []), dead: [...dead] };
-}
-
-// Validasi & normalisasi soal dari AI agar sesuai skema klien.
-export function normQuiz(raw, plan, topic) {
-  const out = [];
-  (Array.isArray(raw) ? raw : []).forEach((x, i) => {
-    const t = plan[i];
-    if (!t || !x || typeof x.q !== 'string' || !x.q.trim()) return;
-    const b = { type: t, topic, term: String(x.term || '').slice(0, 80) || '-', q: x.q.trim() };
-    if (t === 'mc' || t === 'cerita') {
-      const ans = String(x.ans || '');
-      const o = [...new Set((x.opts || []).map(String))].filter(v => v !== ans);
-      if (!ans || o.length < 2) return;
-      out.push({ ...b, opts: shuffle([ans, ...o.slice(0, 3)]), ans });
-    } else if (t === 'isian' || t === 'esai') {
-      if (!x.ans) return;
-      out.push({ ...b, ans: String(x.ans) });
-    } else if (t === 'match') {
-      const pairs = (x.pairs || []).filter(p => Array.isArray(p) && p[0] && p[1]).slice(0, 4).map(p => [String(p[0]), String(p[1])]);
-      if (pairs.length < 2) return;
-      out.push({ ...b, term: pairs[0][0], pairs, defs: shuffle(pairs.map(p => p[1])) });
-    }
-  });
-  return out;
+  return { profiles, hist, mats: byId(a.mats || [], b.mats || []).filter(m => !dead.has(m.id)), dead: [...dead] };
 }

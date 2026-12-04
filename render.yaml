@@ -1,0 +1,19 @@
+# Mode LITE (gratis): AI Groq + kode akses. Tanpa Google Drive, tanpa email, tanpa kartu.
+services:
+  - type: web
+    name: yok-belajar-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /health
+    buildFilter:
+      includedPaths:
+        - backend/**
+    envVars:
+      - { key: LITE, value: "1" }
+      - { key: AI_PROVIDER, value: groq }
+      - { key: JWT_SECRET, generateValue: true }
+      - { key: GROQ_API_KEY, sync: false }
+      - { key: ACCESS_CODES, sync: false }
+      - { key: AI_DAILY_LIMIT, value: "60" }

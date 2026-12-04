@@ -43,3 +43,16 @@ export async function getJSON(parent, name) {
   const r = await drive.files.get({ fileId: id, alt: 'media' }, { responseType: 'arraybuffer' });
   return JSON.parse(Buffer.from(r.data).toString('utf8'));
 }
+
+async function lookup(name, parent) {
+  const r = await drive.files.list({ q: `name='${q(name)}' and '${parent}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`, fields: 'files(id)', pageSize: 1 });
+  return r.data.files[0]?.id;
+}
+// Pindahkan folder ke Sampah Drive (bisa dipulihkan), tanpa membuat folder baru.
+export async function trash(parts) {
+  let id = 'root';
+  for (const p of parts) { id = await lookup(String(p).replace(/[\/\\]/g, '-'), id); if (!id) return false; }
+  await drive.files.update({ fileId: id, requestBody: { trashed: true } });
+  cache.clear();
+  return true;
+}

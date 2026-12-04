@@ -42,3 +42,39 @@ Uji lokal: `cd backend && cp .env.example .env`, isi, jalankan dengan `DEV_ECHO=
 - Setiap akun dibatasi `AI_DAILY_LIMIT` panggilan AI per hari (default 60) untuk melindungi tagihan API.
 - Render paket gratis "tidur" saat sepi (permintaan pertama lambat) dan RAM 512 MB; naikkan paket bila file PDF besar.
 - Kunci API dan token Google hanya ada di server, tidak pernah di aplikasi.
+
+### Hapus bahan & batalkan latihan
+- **Hapus bahan:** tab *Materi* → tombol **🗑 Hapus** di tiap file. Bahan hilang dari semua perangkat saat sinkronisasi, dan folder aslinya di Drive dipindah ke **Sampah** (bisa dipulihkan dari drive.google.com). Riwayat nilai anak tidak ikut terhapus.
+- **Batalkan latihan:** tombol **✖ Batalkan** muncul selama fase materi dan fase soal. Sesi dibuang dan tidak dicatat di riwayat atau dashboard.
+
+### Membaca bahan ajar (PDF, DOCX, foto)
+- **Bahan ajar** dipilih per file (bukan per BAB). Rentang halaman mengikuti nomor halaman di PDF (halaman 1 = halaman pertama file).
+- Teks PDF dibaca per halaman; header/footer berulang dan daftar isi dibuang otomatis. Judul Bab dan sub-topik (A., B., C.) dipakai sebagai label topik untuk dashboard.
+- **Teks di dalam gambar:** saat sesi dimulai dengan rentang halaman, aplikasi membaca gambar pada halaman itu dengan OCR (maksimal 40 halaman per sesi; hasilnya disimpan sehingga tidak diulang). File PDF asli disimpan di perangkat (IndexedDB) untuk keperluan ini.
+- PDF hasil scan (tanpa teks) langsung dibaca dengan OCR saat diunggah (maksimal 20 halaman pertama).
+
+### Kualitas soal: tiga mode
+| Mode | Cara mengaktifkan | Kualitas |
+|---|---|---|
+| **AI lewat server** | Backend tersambung (`API_URL`) | Terbaik. Dua tahap: penulis soal lalu editor yang memeriksa kunci, pengecoh, dan bahasa. |
+| **AI memakai kunci sendiri** | Tombol **⚙ AI** di aplikasi, tempel API key Anthropic | Sama seperti server, tanpa perlu deploy. Kunci hanya disimpan di browser itu. |
+| **Generator lokal** | Otomatis bila AI belum aktif | Sederhana. Hanya cadangan; tidak menjamin pengecoh logis. |
+
+Aturan AI (lihat `backend/quizai.js`):
+- **Profil jenjang:** usia, gaya bahasa, level Bloom, dan jumlah opsi mengikuti jenjang (SD 1-3: 3 opsi; SD 4-6 dan SMP: 4 opsi; SMA/SMK: 5 opsi). SMK memakai konteks jurusan.
+- **Pengecoh:** berasal dari miskonsepsi atau konsep berdekatan di bahan yang sama, sekategori dengan kunci, tanpa "semua benar", tanpa kutipan acak.
+- **Menjodohkan:** hanya satu soal per set, satu jenis hubungan, ada pengecoh tambahan di kolom B pada SD kelas 4 ke atas.
+- **Pembahasan:** setiap soal memuat penjelasan kunci dan miskonsepsi pengecoh, ditampilkan di halaman hasil.
+- **Sumber soal:** teks halaman terpilih (dibaca ulang dari PDF di perangkat), bukan potongan kalimat.
+
+### Kategori bahan ajar
+Saat meng-upload, pilih **jenjang · kelas · jurusan** pada kotak kategori di tab Materi. Daftar bahan dikelompokkan per kategori dan kategori tiap file bisa diubah kapan saja. Saat memulai sesi latihan, pilih **Jenjang dan kelas** lebih dulu (otomatis mengikuti kelas anak), lalu pilih **Bahan ajar**. File `render.yaml` ada di akar repository, sesuai syarat Render Blueprint.
+
+### Mode Lite (gratis penuh): AI Groq + kode akses
+Untuk keluarga tanpa biaya. `render.yaml` di akar repo sudah disetel untuk mode ini; mode penuh ada di `render-full.yaml` (ganti nama menjadi `render.yaml` bila ingin akun email + Google Drive + Claude).
+- **Gratis:** Render (paket free), Groq (tanpa kartu), GitHub Pages. Tidak butuh Google Cloud, Resend, atau Anthropic.
+- **Login:** pembuat aplikasi membuat kode akses (variabel `ACCESS_CODES`, pisahkan dengan koma; tiap keluarga boleh punya kode sendiri). Pengguna mengisi email + kode akses.
+- **Data:** disimpan di perangkat pengguna (profil, riwayat, bahan ajar, PDF asli). Tidak ada sinkronisasi antarperangkat dan tidak ada cadangan otomatis; jangan hapus data situs di browser.
+- **AI:** Groq (model berformat OpenAI) dengan daftar model cadangan (`AI_MODELS`) dan percobaan ulang otomatis saat kena batas per menit. Soal tetap disusun lalu diperiksa dua tahap.
+- **Batas pemakaian:** `AI_DAILY_LIMIT` panggilan per kode akses per hari (bawaan 60) agar kuota gratis tidak habis.
+- **Pembacaan file:** dilakukan di perangkat (teks PDF, OCR gambar), bukan oleh server.

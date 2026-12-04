@@ -4,7 +4,7 @@
   "type": "module",
   "private": true,
   "engines": { "node": ">=20" },
-  "scripts": { "start": "node server.js", "test": "node --test test/lib.test.js" },
+  "scripts": { "start": "node server.js", "test": "node --test test/lib.test.js test/ai.test.js" },
   "dependencies": {
     "cors": "^2.8.5",
     "express": "^4.19.2",

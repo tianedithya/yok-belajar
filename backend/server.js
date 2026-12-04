@@ -13,11 +13,18 @@ import fs from 'fs/promises';
 import os from 'os';
 import P from 'path';
 import * as drive from './drive.js';
-import { claude, extractSys, quizSys, gradeSys } from './ai.js';
+import { claude, extractSys, provider, canReadDocs, passageCap, maxQuestions } from './ai.js';
+import { quizSystem, reviewSystem, gradeSystem, buildUser, fitPassage } from './quizai.js';
 import { merge, parseJSON, typePlan, normQuiz, chunkRanges, mergeBabs, cleanBabs, pageMarkers } from './lib.js';
 
 const run = promisify(execFile), SECRET = process.env.JWT_SECRET;
 if (!SECRET || SECRET.length < 16) throw new Error('JWT_SECRET wajib diisi (minimal 16 karakter)');
+// MODE LITE: tanpa Google Drive & email. Login memakai kode akses dari pembuat aplikasi; data tetap di perangkat pengguna.
+const LITE = process.env.LITE === '1';
+const CODES = (process.env.ACCESS_CODES || '').split(',').map(x => x.trim()).filter(x => x.length >= 6);
+if (LITE && !CODES.length) throw new Error('LITE=1 membutuhkan ACCESS_CODES (minimal satu kode, 6 karakter atau lebih)');
+if (!LITE && !canReadDocs()) throw new Error('AI gratis (groq) hanya didukung bersama LITE=1');
+const sha = x => crypto.createHash('sha256').update(String(x)).digest();
 const app = express();
 app.set('trust proxy', 1);
 app.use(cors({ origin: true }));                 // token Bearer, tanpa cookie
@@ -38,11 +45,12 @@ async function mail(to, code) {
   });
   if (!r.ok) throw new Error('Gagal mengirim email');
 }
-app.get('/health', (_, res) => res.json({ ok: true }));
+app.get('/health', (_, res) => res.json({ ok: true, lite: LITE, ai: provider() }));
 app.post('/api/auth/start', lim(5, 1), async (req, res) => {
   try {
     const e = String(req.body.email || '').trim().toLowerCase();
     if (!/^\S+@\S+\.\S+$/.test(e)) return res.status(400).json({ error: 'Email tidak valid' });
+    if (LITE) return res.json({ ticket: jwt.sign({ e, lite: 1 }, SECRET, { expiresIn: '15m' }), lite: true });   // tanpa email
     const code = String(crypto.randomInt(0, 1e6)).padStart(6, '0');
     const ticket = jwt.sign({ e, h: hash(code, e) }, SECRET, { expiresIn: '10m' });
     await mail(e, code);
@@ -52,17 +60,23 @@ app.post('/api/auth/start', lim(5, 1), async (req, res) => {
 app.post('/api/auth/verify', lim(10, 10), (req, res) => {
   try {
     const { email, code, ticket } = req.body, e = String(email).toLowerCase(), t = jwt.verify(ticket, SECRET);
-    if (t.e !== e || !crypto.timingSafeEqual(Buffer.from(t.h), Buffer.from(hash(String(code), e)))) throw new Error('x');
+    if (t.e !== e) throw new Error('x');
+    if (t.lite) {                                           // kode akses: tiap keluarga bisa diberi kode berbeda
+      const idx = CODES.findIndex(c => crypto.timingSafeEqual(sha(c), sha(String(code).trim())));
+      if (idx < 0) throw new Error('x');
+      return res.json({ token: jwt.sign({ e, c: 'k' + idx }, SECRET, { expiresIn: '30d' }) });
+    }
+    if (!crypto.timingSafeEqual(Buffer.from(t.h), Buffer.from(hash(String(code), e)))) throw new Error('x');
     res.json({ token: jwt.sign({ e }, SECRET, { expiresIn: '30d' }) });
   } catch { res.status(401).json({ error: 'Kode salah atau kedaluwarsa' }); }
 });
 const auth = (req, res, next) => {
-  try { req.u = jwt.verify((req.headers.authorization || '').replace('Bearer ', ''), SECRET).e; next(); }
+  try { const t = jwt.verify((req.headers.authorization || '').replace('Bearer ', ''), SECRET); req.u = t.e; req.c = t.c; next(); }
   catch { res.status(401).json({ error: 'Belum masuk' }); }
 };
 const usage = new Map();                          // batas pemakaian AI harian per akun (lindungi biaya)
 const cap = (req, res, next) => {
-  const k = req.u + new Date().toISOString().slice(0, 10), n = (usage.get(k) || 0) + 1;
+  const k = (req.c || req.u) + new Date().toISOString().slice(0, 10), n = (usage.get(k) || 0) + 1;
   if (n > (+process.env.AI_DAILY_LIMIT || 60)) return res.status(429).json({ error: 'Batas pemakaian AI harian tercapai' });
   usage.set(k, n); next();
 };
@@ -71,6 +85,7 @@ const lock = (k, f) => { const p = (chain.get(k) || Promise.resolve()).then(f, f
 
 /* ---------- Sinkronisasi dua arah (state.json di Google Drive creator) ---------- */
 app.post('/api/sync', auth, async (req, res) => {
+  if (LITE) return res.status(404).json({ error: 'Mode Lite: data disimpan di perangkat' });
   try {
     const data = await lock(req.u, async () => {
       const dir = await drive.path(['YOK BELAJAR', '_users', req.u]);
@@ -111,6 +126,7 @@ async function readPdf(l, src, pages) {           // PDF panjang dipecah per 40 
 }
 app.post('/api/extract', auth, cap, up.single('file'), async (req, res) => {
   try {
+    if (LITE || !canReadDocs()) return res.status(501).json({ error: 'Mode ini membaca file langsung di perangkat' });
     const f = req.file;
     if (!f) return res.status(400).json({ error: 'File kosong' });
     const l = { j: +req.body.j || 0, k: +req.body.k || 1, m: req.body.m || '' };
@@ -139,23 +155,36 @@ app.post('/api/extract', auth, cap, up.single('file'), async (req, res) => {
   } catch (e) { fail(res, e, 500, 'Gagal memproses file: ' + String(e.message).slice(0, 120)); }
 });
 
+/* ---------- Hapus bahan: folder di Drive dipindah ke Sampah ---------- */
+app.post('/api/material/delete', auth, async (req, res) => {
+  try {
+    const parts = String(req.body.path || '').split('/');
+    const ok = parts[0] === 'YOK BELAJAR' && (parts.length === 5 || parts.length === 6) &&
+      !parts.some(p => !p || p === '.' || p === '..') && parts[parts.length - 2] === req.u;   // hanya folder milik akun sendiri
+    if (!ok) return res.status(400).json({ error: 'Path tidak valid' });
+    res.json({ ok: true, trashed: await drive.trash(parts) });
+  } catch (e) { fail(res, e, 500, 'Gagal menghapus di Drive'); }
+});
+
 /* ---------- Soal & penilaian esai oleh AI ---------- */
 app.post('/api/quiz', auth, cap, async (req, res) => {
   try {
-    const { items = [], topic = '', fmt, n, focus, level } = req.body;
-    const num = Math.min(Math.max(+n || 5, 1), 20), plan = typePlan(fmt, num);
-    const fmtI = a => a.slice(0, 80).map(x => `${x[0]}: ${x[1]}`);
-    const t = await claude(quizSys(level), JSON.stringify({ topik: topic, rencana_tipe: plan, materi_fokus: fmtI(focus?.length ? focus : items), materi_pengecoh: fmtI(items) }), 6000);
-    res.json({ qs: normQuiz(parseJSON(t), plan, topic) });
+    const { items = [], topic = '', fmt, n, focus, level, passage } = req.body;
+    const num = Math.min(Math.max(+n || 5, 1), maxQuestions()), plan = typePlan(fmt, num, level), cap = passageCap();
+    const src = fitPassage(String(passage || ''), cap) || (focus?.length ? focus : items).slice(0, 80).map(x => `${x[0]}: ${x[1]}`).join('\n').slice(0, cap);
+    let raw = parseJSON(await claude(quizSystem(level), buildUser({ topic, plan, passage: src }), 8000));
+    try { raw = parseJSON(await claude(reviewSystem(level), JSON.stringify({ bahan: fitPassage(src, Math.min(cap, 6000)), soal: raw }), 8000)); }   // tahap 2: editor memeriksa & memperbaiki
+    catch (e) { console.error('tinjauan gagal, memakai hasil tahap 1:', e.message); }
+    res.json({ qs: normQuiz(raw, plan, topic, level) });
   } catch (e) { fail(res, e, 500, 'AI gagal menyusun soal'); }
 });
 app.post('/api/grade', auth, cap, async (req, res) => {
   try {
     const items = (req.body.items || []).slice(0, 30);
-    const t = await claude(gradeSys(req.body.level), JSON.stringify(items.map(x => ({ pertanyaan: x.q, kunci: x.key, jawaban: x.ans }))), 1500);
+    const t = await claude(gradeSystem(req.body.level), JSON.stringify(items.map(x => ({ pertanyaan: x.q, kunci: x.key, jawaban: x.ans }))), 1500);
     const sc = parseJSON(t).scores || [];
     res.json({ scores: items.map((_, i) => Math.min(1, Math.max(0, +sc[i] || 0))) });
   } catch (e) { fail(res, e, 500, 'AI gagal menilai'); }
 });
 
-app.listen(process.env.PORT || 8080, () => console.log('YOK BELAJAR API siap'));
+app.listen(process.env.PORT || 8080, () => console.log(`YOK BELAJAR API siap (AI: ${provider()}${LITE ? ', mode Lite' : ''})`));
