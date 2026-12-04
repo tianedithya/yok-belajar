@@ -35,12 +35,12 @@ let T={email:'',cur:null,tab:'mat',online:navigator.onLine!==false,cfg:{bab:0,lm
 const key=()=>'yb:'+T.email;
 let pt=0;
 function save(){try{localStorage.setItem(key(),JSON.stringify(D))}catch(e){}if(API&&T.tok){clearTimeout(pt);pt=setTimeout(push,3000)}}
-async function push(){if(!API||!T.tok||!T.online||!D)return;try{const {draft,...d}=D;const r=await api('/api/sync',{body:{data:d}});Object.assign(D,r.data);try{localStorage.setItem(key(),JSON.stringify(D))}catch(e){}if(T.phase!=='quiz')R()}catch(e){}}
+async function push(){if(!API||!T.tok||!T.online||!D)return;try{await trashQ();const {draft,...d}=D;const r=await api('/api/sync',{body:{data:d}});Object.assign(D,r.data);try{localStorage.setItem(key(),JSON.stringify(D))}catch(e){}if(T.phase!=='quiz')R()}catch(e){}}
 function loadD(){try{D=JSON.parse(localStorage.getItem(key())||'')}catch(e){D=null}D=D||{profiles:[],mats:[{id:1,name:'Contoh-Fotosintesis.txt',size:2048,comp:1400,path:'Drive/Contoh',babs:[SAMPLE]}],hist:{},draft:null}}
-function toast(m){const e=$('#toast');e.textContent=m;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,3800)}
+function toast(m,ms){const e=$('#toast');e.textContent=m;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,ms||3800)}
 const P=()=>D&&D.profiles.find(p=>p.id===T.cur);
 const theme=p=>!p?'mid':p.j===0?(p.k<=3?'kid1':'kid2'):p.j===1?'mid':'senior';
-const babs=()=>D.mats.flatMap(f=>f.babs.map(b=>({...b,file:f.name,sim:!f.ai&&!/\.txt$/i.test(f.name),pages:f.pages||0})));
+const babs=()=>D.mats.flatMap(f=>f.babs.map(b=>({...b,file:f.name,sim:!f.ai&&!f.real&&!/\.txt$/i.test(f.name),pages:f.pages||0})));
 const H=()=>D.hist[T.cur]||[];
 const pg=(it,i)=>it[2]||Math.floor(i/2)+1;
 function bad(b){const mx=b.pages,a=+T.cfg.p1||0,z=+T.cfg.p2||0;if(mx&&(a>mx||z>mx)){toast('File ini hanya memiliki '+mx+' halaman');return 1}if(a&&z&&a>z){toast('Halaman awal harus lebih kecil dari halaman akhir');return 1}}
@@ -106,20 +106,61 @@ D.profiles.push({id:Date.now(),n:f.n.trim(),j:f.j,k:f.k,m:f.m,av:AV[D.profiles.l
 function delP(id){if(!confirm('Hapus profil dan riwayatnya?'))return;D.profiles=D.profiles.filter(p=>p.id!==id);delete D.hist[id];(D.dead=D.dead||[]).push(id);save();R()}
 
 function matView(){return `<div class=card><h3>Unggah bahan pelajaran</h3><div class=drop ondragover="event.preventDefault()" ondrop="event.preventDefault();addFiles(event.dataTransfer.files)"><p>Drop foto / DOCX / PDF di sini</p><input type=file multiple accept=".jpg,.jpeg,.png,.webp,.docx,.pdf,.txt" onchange="addFiles(this.files)"></div>
-<p class=m>Gambar dikompres sungguhan (maks 1600px, JPEG 80%). PDF/DOCX disimulasikan. Ekstraksi BAB dari foto/PDF disimulasikan dengan materi contoh; file .txt dibaca nyata.</p>
+<p class=m>Mode demo membaca langsung di browser: PDF berteks, DOCX, dan foto/scan (OCR bahasa Indonesia, butuh internet saat pertama membaca). Soal dibuat dari kalimat definisi seperti “X adalah …”. Untuk hasil terbaik gunakan backend AI.</p>
 <textarea id=pt rows=4 placeholder="Tempel materi:&#10;BAB 2 Judul&#10;istilah: definisi"></textarea><button class=g onclick=pasteM()>Tambah dari teks</button></div>
-<div class=card><h3>Database pusat (Google Drive creator)</h3>${D.mats.map(f=>`<div class=row><span>📄 <b>${esc(f.name)}</b> <span class=m>${f.babs.length} BAB · ${kb(f.size)} → ${kb(f.comp)} (hemat ${Math.round(100-f.comp/f.size*100)}%) ${f.pend?'⏳ antre upload':'☁️'}</span></span></div><div class=m>${esc(f.path)}/index.json</div>`).join('')}</div>`}
+<div class=card><h3>Database pusat (Google Drive creator)</h3>${D.mats.map(f=>`<div class=row><span>📄 <b>${esc(f.name)}</b> <span class=m>${f.babs.length} BAB · ${f.babs.reduce((a,b)=>a+b.items.length,0)} butir · ${kb(f.size)} → ${kb(f.comp)} (hemat ${Math.round(100-f.comp/f.size*100)}%) ${f.pend?'⏳ antre upload':'☁️'}</span></span><button class=d style='padding:4px 10px' onclick='delMat(${JSON.stringify(f.id)})'>🗑 Hapus</button></div><div class=m>${esc(f.path)}/index.json</div>`).join('')}</div>`}
 async function comp(f){if(f.type.startsWith('image/'))try{const b=await createImageBitmap(f),s=Math.min(1,1600/Math.max(b.width,b.height)),c=document.createElement('canvas');c.width=b.width*s;c.height=b.height*s;c.getContext('2d').drawImage(b,0,0,c.width,c.height);const o=await new Promise(r=>c.toBlob(r,'image/jpeg',.8));return Math.min(o.size,f.size)}catch(e){}return Math.round(f.size*.7)}
 async function pdfPages(f){if(!/\.pdf$/i.test(f.name))return 0;try{const t=new TextDecoder('latin1').decode(await f.arrayBuffer());return (t.match(/\/Type\s*\/Page(?![s\w])/g)||[]).length}catch(e){return 0}}
 function parse(tx,name){const B=[];let c=null,pg0=null;tx.split(/\r?\n/).forEach(l=>{l=l.trim();if(!l)return;const mp=l.match(/^(?:hal(?:aman)?|hlm|page)\.?\s*(\d+)\s*$/i);if(mp){pg0=+mp[1];return}if(/^bab\b/i.test(l)){c={t:l,items:[]};pg0=null;B.push(c)}else if(l.includes(':')){if(!c){c={t:'BAB 1 – '+name,items:[]};B.push(c)}const i=l.indexOf(':');c.items.push([l.slice(0,i).trim(),l.slice(i+1).trim(),pg0])}});return B.filter(b=>b.items.length)}
 function pathOf(n){const p=P();return `Drive/${J[p.j]}/Kelas ${p.k}${p.m?'/'+p.m:''}/${T.email}/${n}`}
+const STOP=new Set(['adalah','merupakan','tersebut','dengan','untuk','sebagai','karena','dalam','pada','yang','dari','akan','dapat','sehingga','tetapi','namun','setiap','berbagai','banyak','semua','antara','bahwa','secara','sangat','lebih','serta','ketika','setelah','sebelum','kembali','sebuah','mereka','kegiatan','pembelajaran']);
+function pageSplit(t,per=3000){const P=t.split(/\n\s*\n/),o=[];let c='';for(const p of P){if(c.length+p.length>per&&c){o.push(c);c=''}c+=p+'\n\n'}if(c.trim())o.push(c);return o.length?o:[t]}
+function paras(text){const L=text.split(/\r?\n/).map(x=>x.trim()),o=[];let a='';for(const l of L){if(!l){if(a)o.push(a);a='';continue}if(a&&/[.!?:;]$/.test(a)){o.push(a);a=l}else a=a?(a.endsWith('-')?a.slice(0,-1)+l:a+' '+l):l}if(a)o.push(a);return o}
+function mkBabs(pages,name){const H=/^(?:BAB|Bab)\s+([IVXLC\d]+)\b\s*[.:–-]?\s*(.*)$/,babs=[],base='BAB 1 – '+name.replace(/\.\w+$/,''),fbk=new Map();let cur=null;
+const ensure=()=>{if(!cur){cur={t:base,items:[]};babs.push(cur);fbk.set(cur,[])}return cur};
+const add=(t,d,pg)=>{const b=ensure();t=t.replace(/^(pengertian|definisi|yang dimaksud dengan)\s+/i,'').replace(/^[“"']+|[”"']+$/g,'').trim();d=d.replace(/[.\s]+$/,'').trim();if(t.length<3||t.split(/\s+/).length>8||d.length<12||b.items.length>=40||b.items.some(x=>x[0].toLowerCase()===t.toLowerCase()))return;b.items.push([t,d,pg])};
+const proc=(buf,pg)=>{for(const para of paras(buf.join('\n'))){
+const c=para.match(/^([^:]{3,50}):\s+(.{12,})$/);if(c&&!/^(bab|halaman|hal)\b/i.test(c[1])){add(c[1],c[2],pg);continue}
+for(const s of para.split(/(?<=[.!?])\s+(?=[A-Z0-9“"])/)){if(s.length<25||s.length>280)continue;
+let m=s.match(/^(.{2,70}?)\s+(?:adalah|merupakan|ialah|yaitu)\s+(.{12,})$/i);if(m){add(m[1],m[2],pg);continue}
+m=s.match(/^(.{12,}?)\s+(?:disebut|dinamakan|dikenal sebagai|dikenal dengan)\s+(.{3,60}?)[.!?]?$/i);if(m){add(m[2].split(/\s+(?:dan|yang|karena|sehingga|serta|lalu)\s+|[,;]/)[0],m[1],pg);continue}
+ensure();const k=(s.match(/[A-Za-zÀ-ÿ]{7,}/g)||[]).find(w=>!STOP.has(w.toLowerCase()));if(k)fbk.get(cur).push([k,s.replace(/[.\s]+$/,''),pg])}}};
+pages.forEach((txt,pi)=>{const pg=pi+1,ls=txt.split(/\r?\n/);let buf=[];
+for(let i=0;i<ls.length;i++){const m=ls[i].trim().match(H);
+if(m){proc(buf,pg);buf=[];let rest=m[2].trim();const nx=(ls[i+1]||'').trim();if(!rest&&nx&&nx.length<70&&!/[.!?]$/.test(nx)){rest=nx;i++}
+const t=`BAB ${m[1]}${rest?' – '+rest:''}`;if(!cur||cur.t!==t){cur={t,items:[]};babs.push(cur);fbk.set(cur,[])}}
+else buf.push(ls[i])}
+proc(buf,pg)});
+for(const b of babs){const f=fbk.get(b)||[],st=Math.max(1,Math.floor(f.length/12));for(const [k,s,pg] of f.filter((_,i)=>i%st===0)){if(b.items.length>=12)break;if(!b.items.some(x=>x[0].toLowerCase()===k.toLowerCase()))b.items.push([k,s,pg])}}
+return babs.filter(b=>b.items.length>=2)}
+
+const LIB={pdf:['https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js','https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'],docx:['https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js','https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js'],ocr:['https://cdn.jsdelivr.net/npm/tesseract.js@5.0.5/dist/tesseract.min.js']},loaded={};
+function loadLib(k){if(!loaded[k])loaded[k]=(async()=>{for(const u of LIB[k]){try{await new Promise((ok,no)=>{const e=document.createElement('script');e.src=u;e.onload=ok;e.onerror=no;document.head.appendChild(e)});return u}catch(e){}}loaded[k]=null;throw new Error('pustaka pembaca file gagal dimuat (butuh internet)')})();return loaded[k]}
+function pdfLines(items){let y=null,t='';for(const it of items){if(y!==null&&Math.abs(it.transform[5]-y)>3)t+='\n';t+=it.str;y=it.transform[5]}return t}
+async function pdfText(f){const u=await loadLib('pdf');pdfjsLib.GlobalWorkerOptions.workerSrc=u.includes('cdnjs')?'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js':'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+const doc=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise,out=[];let ocr=0;
+for(let i=1;i<=doc.numPages;i++){toast(`Membaca ${f.name}: halaman ${i}/${doc.numPages}…`,60000);const pg=await doc.getPage(i);let t=pdfLines((await pg.getTextContent()).items);
+if(t.replace(/\s/g,'').length<40&&ocr<20){try{await loadLib('ocr');const vp=pg.getViewport({scale:1.6}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;toast(`OCR halaman ${i}/${doc.numPages} (PDF hasil scan, butuh waktu)…`,120000);t=(await Tesseract.recognize(c,'ind')).data.text;ocr++}catch(e){}}
+out.push(t)}
+return out}
 async function addFiles(L){for(const f of L){
 if(API&&T.tok){if(!T.online){toast('Upload ke Drive butuh koneksi internet');continue}
 try{toast('Mengunggah & membaca '+f.name+'… (bisa beberapa menit)');const fd=new FormData(),p=P();fd.append('file',f);fd.append('j',p.j);fd.append('k',p.k);fd.append('m',p.m||'');
 const r=await api('/api/extract',{body:fd});D.mats.push({id:r.id,name:f.name,size:r.size,comp:r.comp,path:r.path,babs:r.babs,pages:r.pages,ai:1,pend:false});save();R();toast('Tersimpan di Drive: '+r.babs.length+' BAB terbaca')}catch(e){toast('Gagal: '+e.message)}continue}
-const c=await comp(f);let B=/\.txt$/i.test(f.name)?parse(await f.text(),f.name):[];if(!B.length)B=[{t:'BAB 1 – '+f.name.replace(/\.\w+$/,''),items:SAMPLE.items}];
-D.mats.push({id:Date.now()+Math.random(),name:f.name,size:f.size,comp:c,path:pathOf(f.name),babs:B,pages:await pdfPages(f),pend:!T.online})}save();R();toast(T.online?'Terunggah ke Drive creator (simulasi)':'Offline: masuk antrean upload')}
-function pasteM(){const B=parse($('#pt').value,'Catatan');if(!B.length)return toast('Format: baris “BAB …” lalu “istilah: definisi”');const n='Catatan-'+(D.mats.length+1)+'.txt';D.mats.push({id:Date.now(),name:n,size:$('#pt').value.length,comp:Math.round($('#pt').value.length*.7),path:pathOf(n),babs:B,pend:!T.online});save();R()}
+const c=await comp(f);let B=[],pgs=0;
+try{if(/\.txt$/i.test(f.name)){const tx=await f.text();B=parse(tx,f.name);if(!B.length){const pp=pageSplit(tx);B=mkBabs(pp,f.name);pgs=pp.length}}
+else if(/\.pdf$/i.test(f.name)){const pp=await pdfText(f);B=mkBabs(pp,f.name);pgs=pp.length}
+else if(/\.docx$/i.test(f.name)){await loadLib('docx');const pp=pageSplit((await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()})).value);B=mkBabs(pp,f.name);pgs=pp.length}
+else if(f.type.startsWith('image/')){await loadLib('ocr');toast('OCR foto '+f.name+' (pertama kali agak lama)…',120000);B=mkBabs([(await Tesseract.recognize(f,'ind')).data.text],f.name);pgs=1}}
+catch(e){toast('Gagal membaca '+f.name+': '+e.message,6000);continue}
+if(!B.length){toast('Tidak ada kalimat definisi yang bisa dibaca dari '+f.name+'. Coba PDF berteks atau foto yang lebih jelas.',7000);continue}
+D.mats.push({id:Date.now()+Math.random(),name:f.name,size:f.size,comp:c,path:pathOf(f.name),babs:B,real:1,pages:pgs||await pdfPages(f),pend:!T.online})}save();R();toast(T.online?'Terunggah ke Drive creator (simulasi)':'Offline: masuk antrean upload')}
+function delMat(id){const m=D.mats.find(x=>x.id===id);if(!m||!confirm('Hapus bahan “'+m.name+'”? Materi dan sumber soalnya tidak bisa dipakai lagi (riwayat nilai tetap tersimpan).'))return;
+D.mats=D.mats.filter(x=>x.id!==id);(D.dead=D.dead||[]).push(id);if(m.ai&&m.path)(D.trashQ=D.trashQ||[]).push(m.path);
+T.cfg.bab=0;T.cfg.p1=T.cfg.p2='';save();R();toast('Bahan dihapus'+(m.ai&&API?' (folder di Drive dipindah ke Sampah)':''));trashQ()}
+async function trashQ(){if(!API||!T.tok||!T.online||!D||!(D.trashQ||[]).length)return;
+for(const p of [...D.trashQ]){try{await api('/api/material/delete',{body:{path:p}});D.trashQ=D.trashQ.filter(x=>x!==p)}catch(e){break}}save()}
+function pasteM(){let B=parse($('#pt').value,'Catatan');if(!B.length)B=mkBabs(pageSplit($('#pt').value),'Catatan');if(!B.length)return toast('Teks belum cukup: tulis kalimat definisi (… adalah …) atau format “istilah: definisi”');const n='Catatan-'+(D.mats.length+1)+'.txt';D.mats.push({id:Date.now(),name:n,size:$('#pt').value.length,comp:Math.round($('#pt').value.length*.7),path:pathOf(n),babs:B,pend:!T.online});save();R()}
 
 function gen(items,t,fmt,n,focus){const ty=['mc','isian','esai','match','cerita'],pool=sh(focus||items),out=[];
 for(let i=0;i<n;i++){const [a,d]=pool[i%pool.length],f=fmt==='campuran'?ty[i%5]:fmt,o=sh(items.filter(x=>x[0]!==a)).map(x=>x[1]).slice(0,3),b={type:f,topic:t,term:a};
@@ -145,6 +186,9 @@ async function startQuiz(b,fmt,n,focus){let qs=[];
 if(API&&T.tok&&T.online){toast('AI sedang menyusun soal…');try{qs=(await api('/api/quiz',{body:{items:b.items.slice(0,80),topic:b.t,fmt,n,focus:focus&&focus.slice(0,80),level:lvl()}})).qs||[]}catch(e){toast('AI tidak tersedia, memakai generator lokal')}}
 if(qs.length<n)qs=qs.concat(gen(b.items,b.t,fmt,n-qs.length,focus));
 T.q={bab:b.t,fmt,qs,ans:[],left:T.cfg.qm*60};D.draft=T.q;save();T.phase='quiz';T.tab='learn';tick(T.cfg.qm*60,fin);R()}
+function cancelQ(){const q=T.q,n=q?q.ans.filter(x=>x!=null&&x!=='').length:0,quiz=T.phase==='quiz';
+if(!confirm(quiz?'Batalkan latihan ini?'+(n?` ${n} jawaban yang sudah diisi akan dibuang dan tidak dicatat di riwayat.`:''):'Batalkan sesi belajar ini?'))return;
+clearInterval(T.tm);T.phase='idle';T.q=null;D.draft=null;save();R();toast('Dibatalkan. Tidak ada nilai yang dicatat.')}
 function resume(){T.q=D.draft;T.phase='quiz';tick(T.q.left||T.cfg.qm*60,fin);R()}
 function A(i,v,raw){const q=T.q;q.ans[i]=raw?v:q.qs[i].opts[v];q.left=T.left;D.draft=q;save()}
 function M(i,j,k){const q=T.q;q.ans[i]=q.ans[i]||{};q.ans[i][j]=k===''?undefined:q.qs[i].defs[k];q.left=T.left;D.draft=q;save()}
@@ -158,8 +202,8 @@ const b=babs().find(x=>x.t===t);if(!b)return toast('BAB tidak ditemukan');const 
 T.done=false;startQuiz(b,top(y),5,b.items.filter(x=>terms.has(x[0])))}
 
 function learnView(){const bs=babs(),p=P(),c=T.cfg,tone={kid1:'Hebat! Ayo baca pelan-pelan ya 🌟',kid2:'Siap menjelajah materi? 🚀',mid:'Pelajari poin-poin berikut.',senior:'Fokus pada konsep inti.'}[theme(p)];
-if(T.phase==='read'){const b=bs[c.bab];return `<div class=card><div class=row><b>${esc(b.t)}</b><span class=tm>⏱ <span id=tm>${mmss(T.left)}</span></span></div><p class=m>${tone}</p>${T.cfg.p1||T.cfg.p2?`<p class=m>Halaman ${T.cfg.p1||'awal'} s.d. ${T.cfg.p2||'akhir'}${b.sim?' (OCR per halaman masih simulasi: materi contoh dipakai untuk rentang ini)':''}</p>`:''}<ul>${(sel(b)||b.items).map(i=>`<li><b>${esc(i[0])}</b>: ${esc(i[1])}${b.sim?'':` <span class=m>(hal. ${pg(i,b.items.indexOf(i))})</span>`}</li>`).join('')}</ul><button onclick="clearInterval(T.tm);toQuiz()">Lanjut ke soal ▶</button></div>`}
-if(T.phase==='quiz'){const q=T.q;return `<div class=card><div class=row><b>${esc(q.bab)}</b><span class=tm>⏱ <span id=tm>${mmss(T.left)}</span></span></div><p class=m>Jawaban tersimpan otomatis, juga saat offline.</p></div>`+q.qs.map((x,i)=>`<div class=card><p><b>${i+1}.</b> ${esc(x.q)}</p>`+(x.opts?x.opts.map((o,j)=>`<label class=o><input type=radio name=q${i} ${q.ans[i]===o?'checked':''} onchange="A(${i},${j})"> ${esc(o)}</label>`).join(''):x.pairs?x.pairs.map((p,j)=>`<div class=row><span>${esc(p[0])}</span><select onchange="M(${i},${j},this.value)"><option value="">pilih…</option>${x.defs.map((d,k)=>`<option value=${k} ${(q.ans[i]||{})[j]===d?'selected':''}>${esc(d)}</option>`).join('')}</select></div>`).join(''):x.type==='esai'?`<textarea rows=3 oninput="A(${i},this.value,1)">${esc(q.ans[i]||'')}</textarea>`:`<input value="${esc(q.ans[i]||'')}" oninput="A(${i},this.value,1)">`)+`</div>`).join('')+`<button onclick=fin()>Kumpulkan ✔</button>`}
+if(T.phase==='read'){const b=bs[c.bab];return `<div class=card><div class=row><b>${esc(b.t)}</b><span class=tm>⏱ <span id=tm>${mmss(T.left)}</span></span><button class=s onclick=cancelQ()>✖ Batalkan</button></div><p class=m>${tone}</p>${T.cfg.p1||T.cfg.p2?`<p class=m>Halaman ${T.cfg.p1||'awal'} s.d. ${T.cfg.p2||'akhir'}${b.sim?' (OCR per halaman masih simulasi: materi contoh dipakai untuk rentang ini)':''}</p>`:''}<ul>${(sel(b)||b.items).map(i=>`<li><b>${esc(i[0])}</b>: ${esc(i[1])}${b.sim?'':` <span class=m>(hal. ${pg(i,b.items.indexOf(i))})</span>`}</li>`).join('')}</ul><button onclick="clearInterval(T.tm);toQuiz()">Lanjut ke soal ▶</button> <button class=g onclick=cancelQ()>Batalkan</button></div>`}
+if(T.phase==='quiz'){const q=T.q;return `<div class=card><div class=row><b>${esc(q.bab)}</b><span class=tm>⏱ <span id=tm>${mmss(T.left)}</span></span><button class=s onclick=cancelQ()>✖ Batalkan</button></div><p class=m>Jawaban tersimpan otomatis, juga saat offline.</p></div>`+q.qs.map((x,i)=>`<div class=card><p><b>${i+1}.</b> ${esc(x.q)}</p>`+(x.opts?x.opts.map((o,j)=>`<label class=o><input type=radio name=q${i} ${q.ans[i]===o?'checked':''} onchange="A(${i},${j})"> ${esc(o)}</label>`).join(''):x.pairs?x.pairs.map((p,j)=>`<div class=row><span>${esc(p[0])}</span><select onchange="M(${i},${j},this.value)"><option value="">pilih…</option>${x.defs.map((d,k)=>`<option value=${k} ${(q.ans[i]||{})[j]===d?'selected':''}>${esc(d)}</option>`).join('')}</select></div>`).join(''):x.type==='esai'?`<textarea rows=3 oninput="A(${i},this.value,1)">${esc(q.ans[i]||'')}</textarea>`:`<input value="${esc(q.ans[i]||'')}" oninput="A(${i},this.value,1)">`)+`</div>`).join('')+`<button onclick=fin()>Kumpulkan ✔</button> <button class=g onclick=cancelQ()>Batalkan latihan</button>`}
 if(T.phase==='res'){const s=T.res;return `<div class=card><div class=big>${s.score}</div><p>${esc(s.bab)} · ${FM[s.fmt]}</p>${s.pend?`<p class=ban>${s.pend} soal esai menunggu penilaian AI saat online.</p>`:''}<button class=g onclick="ex('json')">JSON</button> <button class=g onclick="ex('csv')">CSV</button> <button class=g onclick="try{print()}catch(e){}">Cetak/PDF</button> <button onclick="T.phase='idle';R()">Latihan baru</button>${T.out?`<textarea rows=6 readonly>${esc(T.out)}</textarea>`:''}</div><div class=card><h3>Pembahasan</h3>${s.qs.map((q,i)=>`<p><b>${i+1}.</b> ${esc(q.q)}<br><span class=m>Kunci: ${q.pairs?q.pairs.map(p=>esc(p[0])+' = '+esc(p[1])).join('; '):esc(q.ans)}</span></p>`).join('')}</div>`}
 return `<div class=card><h3>Atur sesi belajar</h3>${bs.length?`<label>BAB<select onchange="T.cfg.bab=+this.value;T.cfg.p1=T.cfg.p2='';R()">${bs.map((b,i)=>`<option value=${i} ${i===c.bab?'selected':''}>${esc(b.t)} (${esc(b.file)})</option>`).join('')}</select></label>
 <div class=row><label>Dari halaman (opsional)<input type=number min=1 placeholder="semua" value="${c.p1}" oninput="T.cfg.p1=this.value"></label><label>Sampai halaman (opsional)<input type=number min=1 placeholder="semua" value="${c.p2}" oninput="T.cfg.p2=this.value"></label></div><p class=m>Rentang halaman: ${(()=>{const b=bs[c.bab];if(!b)return '';return b.sim?(b.pages?'1–'+b.pages+' (dari file)':'jumlah halaman file tidak terdeteksi, rentang bebas'):'1–'+Math.max(...b.items.map((it,i)=>pg(it,i)))})()}. Kosongkan untuk memakai seluruh BAB.</p>
