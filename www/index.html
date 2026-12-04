@@ -31,7 +31,7 @@ const SAMPLE={t:'BAB 1 – Fotosintesis',items:[['Fotosintesis','proses tumbuhan
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const sh=a=>[...a].sort(()=>Math.random()-.5),kb=n=>Math.max(1,Math.round(n/1024))+' KB';
 const mmss=s=>String(Math.floor(Math.max(s,0)/60)).padStart(2,'0')+':'+String(Math.max(s,0)%60).padStart(2,'0');
-let T={email:'',cur:null,tab:'mat',online:navigator.onLine!==false,cfg:{bab:0,lm:10,qm:10,fmt:'campuran',n:5,p1:'',p2:''},phase:'idle',q:null,tm:null,left:0,res:null,out:'',f:{j:0,k:1,m:'',n:''},done:false},D=null;
+let T={email:'',cur:null,tab:'mat',online:navigator.onLine!==false,cfg:{bab:0,lm:10,qm:10,fmt:'campuran',n:5,p1:'',p2:'',ocr:true},phase:'idle',q:null,tm:null,left:0,res:null,out:'',f:{j:0,k:1,m:'',n:''},done:false},D=null;
 const key=()=>'yb:'+T.email;
 let pt=0;
 function save(){try{localStorage.setItem(key(),JSON.stringify(D))}catch(e){}if(API&&T.tok){clearTimeout(pt);pt=setTimeout(push,3000)}}
@@ -40,7 +40,7 @@ function loadD(){try{D=JSON.parse(localStorage.getItem(key())||'')}catch(e){D=nu
 function toast(m,ms){const e=$('#toast');e.textContent=m;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,ms||3800)}
 const P=()=>D&&D.profiles.find(p=>p.id===T.cur);
 const theme=p=>!p?'mid':p.j===0?(p.k<=3?'kid1':'kid2'):p.j===1?'mid':'senior';
-const babs=()=>D.mats.flatMap(f=>f.babs.map(b=>({...b,file:f.name,sim:!f.ai&&!f.real&&!/\.txt$/i.test(f.name),pages:f.pages||0})));
+const babs=()=>D.mats.map(f=>({t:f.name.replace(/\.\w+$/,''),file:f.name,id:f.id,mat:f,sim:!f.ai&&!f.real&&!/\.txt$/i.test(f.name),pages:f.pages||0,items:[...f.babs.flatMap(b=>b.items.map(it=>it[3]?it:[it[0],it[1],it[2],b.t,it[4]])),...(f.img||[])]}));
 const H=()=>D.hist[T.cur]||[];
 const pg=(it,i)=>it[2]||Math.floor(i/2)+1;
 function bad(b){const mx=b.pages,a=+T.cfg.p1||0,z=+T.cfg.p2||0;if(mx&&(a>mx||z>mx)){toast('File ini hanya memiliki '+mx+' halaman');return 1}if(a&&z&&a>z){toast('Halaman awal harus lebih kecil dari halaman akhir');return 1}}
@@ -106,33 +106,68 @@ D.profiles.push({id:Date.now(),n:f.n.trim(),j:f.j,k:f.k,m:f.m,av:AV[D.profiles.l
 function delP(id){if(!confirm('Hapus profil dan riwayatnya?'))return;D.profiles=D.profiles.filter(p=>p.id!==id);delete D.hist[id];(D.dead=D.dead||[]).push(id);save();R()}
 
 function matView(){return `<div class=card><h3>Unggah bahan pelajaran</h3><div class=drop ondragover="event.preventDefault()" ondrop="event.preventDefault();addFiles(event.dataTransfer.files)"><p>Drop foto / DOCX / PDF di sini</p><input type=file multiple accept=".jpg,.jpeg,.png,.webp,.docx,.pdf,.txt" onchange="addFiles(this.files)"></div>
-<p class=m>Mode demo membaca langsung di browser: PDF berteks, DOCX, dan foto/scan (OCR bahasa Indonesia, butuh internet saat pertama membaca). Soal dibuat dari kalimat definisi seperti “X adalah …”. Untuk hasil terbaik gunakan backend AI.</p>
+<p class=m>Mode demo membaca langsung di browser: PDF berteks, DOCX, dan foto/scan (OCR bahasa Indonesia, butuh internet saat pertama membaca). Soal dibuat dari kalimat penting di bahan ajar. Teks di dalam gambar dibaca (OCR) pada halaman yang Anda pilih saat memulai sesi. Untuk hasil terbaik gunakan backend AI.</p>
 <textarea id=pt rows=4 placeholder="Tempel materi:&#10;BAB 2 Judul&#10;istilah: definisi"></textarea><button class=g onclick=pasteM()>Tambah dari teks</button></div>
 <div class=card><h3>Database pusat (Google Drive creator)</h3>${D.mats.map(f=>`<div class=row><span>📄 <b>${esc(f.name)}</b> <span class=m>${f.babs.length} BAB · ${f.babs.reduce((a,b)=>a+b.items.length,0)} butir · ${kb(f.size)} → ${kb(f.comp)} (hemat ${Math.round(100-f.comp/f.size*100)}%) ${f.pend?'⏳ antre upload':'☁️'}</span></span><button class=d style='padding:4px 10px' onclick='delMat(${JSON.stringify(f.id)})'>🗑 Hapus</button></div><div class=m>${esc(f.path)}/index.json</div>`).join('')}</div>`}
 async function comp(f){if(f.type.startsWith('image/'))try{const b=await createImageBitmap(f),s=Math.min(1,1600/Math.max(b.width,b.height)),c=document.createElement('canvas');c.width=b.width*s;c.height=b.height*s;c.getContext('2d').drawImage(b,0,0,c.width,c.height);const o=await new Promise(r=>c.toBlob(r,'image/jpeg',.8));return Math.min(o.size,f.size)}catch(e){}return Math.round(f.size*.7)}
 async function pdfPages(f){if(!/\.pdf$/i.test(f.name))return 0;try{const t=new TextDecoder('latin1').decode(await f.arrayBuffer());return (t.match(/\/Type\s*\/Page(?![s\w])/g)||[]).length}catch(e){return 0}}
 function parse(tx,name){const B=[];let c=null,pg0=null;tx.split(/\r?\n/).forEach(l=>{l=l.trim();if(!l)return;const mp=l.match(/^(?:hal(?:aman)?|hlm|page)\.?\s*(\d+)\s*$/i);if(mp){pg0=+mp[1];return}if(/^bab\b/i.test(l)){c={t:l,items:[]};pg0=null;B.push(c)}else if(l.includes(':')){if(!c){c={t:'BAB 1 – '+name,items:[]};B.push(c)}const i=l.indexOf(':');c.items.push([l.slice(0,i).trim(),l.slice(i+1).trim(),pg0])}});return B.filter(b=>b.items.length)}
 function pathOf(n){const p=P();return `Drive/${J[p.j]}/Kelas ${p.k}${p.m?'/'+p.m:''}/${T.email}/${n}`}
-const STOP=new Set(['adalah','merupakan','tersebut','dengan','untuk','sebagai','karena','dalam','pada','yang','dari','akan','dapat','sehingga','tetapi','namun','setiap','berbagai','banyak','semua','antara','bahwa','secara','sangat','lebih','serta','ketika','setelah','sebelum','kembali','sebuah','mereka','kegiatan','pembelajaran']);
+const STOP=new Set(['adalah','merupakan','tersebut','dengan','untuk','sebagai','karena','dalam','pada','yang','dari','akan','dapat','sehingga','tetapi','namun','setiap','berbagai','banyak','semua','antara','bahwa','secara','sangat','lebih','serta','ketika','setelah','sebelum','kembali','sebuah','mereka','kemudian','menjadi','memiliki','melakukan','beberapa','bertujuan','menurutmu','tubuhmu','tubuh','kehidupan','mengenai','tentang','seperti','misalnya','contohnya','sebagian','selain','dilakukan','digunakan','diperlukan','memerlukan','membutuhkan','kegiatan','pembelajaran','pelajari','kalian','dirinya','tersebut','lainnya','masing-masing','sementara','akhirnya','bersama','sampai','selanjutnya','biasanya','umumnya','terutama','khususnya','sering','mudah','cukup','jauh','langsung','dahulu','lakukan','terlebih','mengetahui','diketahui','menggunakan','bahkan','hingga','nantinya','sekitarmu','penting','perjalanan','sekarang','menyelidiki','kalimat','berikut','bagian','tempat','waktunya','temukan','menjadi','mereka','hadapan']);
+const IMPR=/^(?:bacalah|salinlah|lakukan(?:lah)?|amati(?:lah)?|buat(?:lah)?|tuliskan|tulislah|diskusikan(?:lah)?|carilah|cari|jawablah|jawab|isilah|isi|perhatikan(?:lah)?|ayo|coba(?:lah)?|kerjakan|siapkan|tentukan|gambarlah|tanyakan|bandingkan|kumpulkan|presentasikan|catatlah|catat|gunakan|pilihlah|renungkan|apakah|bagaimana|mengapa|siapa|apa|kapan|di mana|ke mana|menurutmu|masih ingatkah|ya,|hati-hati)\b/i;
+const SKIP=/buku tugas|buku catatan|gurumu|kelompok|temanmu|teman sekelas|halaman \d+|gambar (?:di atas|berikut|tersebut)|tabel (?:berikut|di atas)|kolom|mari kita|kegiatan berikut|amati|catat|rasakan|ambil |keluarkan/i;
+const FW=/\b(?:yang|dan|untuk|dengan|dari|pada|dalam|adalah|akan|dapat|karena|atau|sebagai|sehingga|agar|oleh|juga|tidak)\b/i,CAPR=x=>{const w=x.split(/\s+/);return w.slice(1).filter(y=>/^[A-Z]/.test(y)).length/w.length>.3};
 function pageSplit(t,per=3000){const P=t.split(/\n\s*\n/),o=[];let c='';for(const p of P){if(c.length+p.length>per&&c){o.push(c);c=''}c+=p+'\n\n'}if(c.trim())o.push(c);return o.length?o:[t]}
 function paras(text){const L=text.split(/\r?\n/).map(x=>x.trim()),o=[];let a='';for(const l of L){if(!l){if(a)o.push(a);a='';continue}if(a&&/[.!?:;]$/.test(a)){o.push(a);a=l}else a=a?(a.endsWith('-')?a.slice(0,-1)+l:a+' '+l):l}if(a)o.push(a);return o}
-function mkBabs(pages,name){const H=/^(?:BAB|Bab)\s+([IVXLC\d]+)\b\s*[.:–-]?\s*(.*)$/,babs=[],base='BAB 1 – '+name.replace(/\.\w+$/,''),fbk=new Map();let cur=null;
-const ensure=()=>{if(!cur){cur={t:base,items:[]};babs.push(cur);fbk.set(cur,[])}return cur};
-const add=(t,d,pg)=>{const b=ensure();t=t.replace(/^(pengertian|definisi|yang dimaksud dengan)\s+/i,'').replace(/^[“"']+|[”"']+$/g,'').trim();d=d.replace(/[.\s]+$/,'').trim();if(t.length<3||t.split(/\s+/).length>8||d.length<12||b.items.length>=40||b.items.some(x=>x[0].toLowerCase()===t.toLowerCase()))return;b.items.push([t,d,pg])};
-const proc=(buf,pg)=>{for(const para of paras(buf.join('\n'))){
-const c=para.match(/^([^:]{3,50}):\s+(.{12,})$/);if(c&&!/^(bab|halaman|hal)\b/i.test(c[1])){add(c[1],c[2],pg);continue}
-for(const s of para.split(/(?<=[.!?])\s+(?=[A-Z0-9“"])/)){if(s.length<25||s.length>280)continue;
-let m=s.match(/^(.{2,70}?)\s+(?:adalah|merupakan|ialah|yaitu)\s+(.{12,})$/i);if(m){add(m[1],m[2],pg);continue}
-m=s.match(/^(.{12,}?)\s+(?:disebut|dinamakan|dikenal sebagai|dikenal dengan)\s+(.{3,60}?)[.!?]?$/i);if(m){add(m[2].split(/\s+(?:dan|yang|karena|sehingga|serta|lalu)\s+|[,;]/)[0],m[1],pg);continue}
-ensure();const k=(s.match(/[A-Za-zÀ-ÿ]{7,}/g)||[]).find(w=>!STOP.has(w.toLowerCase()));if(k)fbk.get(cur).push([k,s.replace(/[.\s]+$/,''),pg])}}};
-pages.forEach((txt,pi)=>{const pg=pi+1,ls=txt.split(/\r?\n/);let buf=[];
-for(let i=0;i<ls.length;i++){const m=ls[i].trim().match(H);
-if(m){proc(buf,pg);buf=[];let rest=m[2].trim();const nx=(ls[i+1]||'').trim();if(!rest&&nx&&nx.length<70&&!/[.!?]$/.test(nx)){rest=nx;i++}
-const t=`BAB ${m[1]}${rest?' – '+rest:''}`;if(!cur||cur.t!==t){cur={t,items:[]};babs.push(cur);fbk.set(cur,[])}}
-else buf.push(ls[i])}
-proc(buf,pg)});
-for(const b of babs){const f=fbk.get(b)||[],st=Math.max(1,Math.floor(f.length/12));for(const [k,s,pg] of f.filter((_,i)=>i%st===0)){if(b.items.length>=12)break;if(!b.items.some(x=>x[0].toLowerCase()===k.toLowerCase()))b.items.push([k,s,pg])}}
-return babs.filter(b=>b.items.length>=2)}
+function mkBabs(pages,name,min=2,off=0){
+const base=name.replace(/\.\w+$/,''),n=pages.length,norm=l=>l.trim().toLowerCase().replace(/\d+/g,'#').replace(/\s+/g,' '),cnt=new Map();
+const HB=/^bab\s+(\d+|[ivxlc]+)\s*\|\s*(.+?)\s*\d*\s*$/i,HG=/^bab\s+(\d+|[ivxlc]+)\b\s*[.:–-]?\s*([^.]{3,80})$/i,HS=/^([A-E])\.\s+([A-Z].{3,70})$/;
+pages.forEach(t=>new Set(t.split(/\r?\n/).map(norm)).forEach(k=>{if(k.length>3)cnt.set(k,(cnt.get(k)||0)+1)}));
+const lim=Math.max(4,n*.08);let bab='',sub='';const rows=[],df=new Map();
+pages.forEach((txt,pi)=>{const keep=[];
+for(const raw of txt.split(/\r?\n/)){const s=raw.trim();if(!s)continue;
+let m=s.match(HB)||(!/\.{4,}/.test(s)&&s.match(HG));
+if(m&&!/[.!?]$/.test(m[2])){const t=`Bab ${m[1]} – ${m[2].trim()}`;if(t!==bab){bab=t;sub=''}continue}
+if(/\.{4,}/.test(s))continue;
+if(n>=6&&cnt.get(norm(s))>=lim&&s.length<110)continue;
+if((m=s.match(HS))&&!/[.!?,]$/.test(s)){sub=`${m[1]}. ${m[2]}`;continue}
+keep.push(s)}
+const topic=bab?(sub?`${bab} · ${sub}`:bab):base,cand=[];
+for(const para of paras(keep.join('\n'))){
+const c=para.match(/^([^:]{3,50}):\s+(.{12,})$/);if(c&&!/^(bab|halaman|hal)\b/i.test(c[1])){cand.push([c[1],c[2],pi+1+off,topic,'d']);continue}
+for(const s of para.split(/(?<=[.!?])\s+(?=[A-Z0-9“"])/)){const x=s.trim();if(x.length<40||x.length>230||!/\.$/.test(x)||/\s\d+\.$/.test(x)||(x.match(/\d+/g)||[]).length>2||!FW.test(x)||CAPR(x)||/[?]/.test(x)||IMPR.test(x)||SKIP.test(x)||x.split(/\s+/).length<7||/!|^(?:yuk|ya|ayo)\b|kamu akan|tujuan pembelajaran|pada bab ini/i.test(x)||!/^[A-Z“"]/.test(x))continue;
+let q=x.match(/^(.{2,70}?)\s+(?:adalah|merupakan|ialah|yaitu)\s+(.{12,})$/i);if(q&&!/^(ini|itu|hal|ia|dia|ada)\b/i.test(q[1])){cand.push([q[1],q[2],pi+1+off,topic,'d']);continue}
+q=x.match(/^(.{12,}?)\s+(?:disebut|dinamakan|dikenal sebagai|dikenal dengan)\s+(.{3,60}?)[.!?]?$/i);if(q){cand.push([q[2].split(/\s+(?:dan|yang|karena|sehingga|serta|lalu)\s+|[,;]/)[0],q[1],pi+1+off,topic,'d']);continue}
+cand.push([null,x.replace(/[.\s]+$/,''),pi+1+off,topic,'c'])}}
+rows.push(...cand);cand.forEach(c=>{if(c[4]==='c')new Set(c[1].toLowerCase().match(/[a-zà-ÿ]{6,}/g)||[]).forEach(w=>df.set(w,(df.get(w)||0)+1))})});
+// pilih kata kunci untuk kalimat cloze, batasi per halaman, hindari duplikat
+const out=[],per=new Map(),seen=new Set();
+for(const r of rows){const k=per.get(r[2])||0;if(k>=6||out.length>=600)continue;
+if(r[4]==='c'){const fw=r[1].split(/\s+/)[0].toLowerCase(),sc=x=>{const c=df.get(x.toLowerCase())||1;return(c>=2&&c<=60?2:0)+(/^(me|ber|ter|di|ke)/i.test(x)||/nya$/i.test(x)?0:1)+x.length/30},w=(r[1].match(/[A-Za-zÀ-ÿ]{6,}/g)||[]).filter(x=>x.toLowerCase()!==fw&&!STOP.has(x.toLowerCase())&&/^[a-zà-ÿ]/.test(x)).map(x=>({x,s:sc(x)})).sort((a,b)=>b.s-a.s)[0];if(!w)continue;r[0]=w.x}
+let t=String(r[0]).replace(/^(pengertian|definisi|yang dimaksud dengan)\s+/i,'').replace(/^[“"']+|[”"']+$/g,'').trim(),d=String(r[1]).replace(/[.\s]+$/,'').trim();
+if(/\d/.test(t)||t.length<3||t.split(/\s+/).length>8||d.length<12)continue;const key=t.toLowerCase()+'|'+r[3];if(seen.has(key))continue;seen.add(key);
+per.set(r[2],k+1);out.push([t,d,r[2],r[3],r[4]])}
+return out.length>=min?[{t:base,items:out}]:[]}
+const hl=(s,w)=>{const k=s.toLowerCase().indexOf(w.toLowerCase());return k<0?esc(s):esc(s.slice(0,k))+'<b>'+esc(s.slice(k,k+w.length))+'</b>'+esc(s.slice(k+w.length))};
+const idb=()=>new Promise((ok,no)=>{const r=indexedDB.open('yb-files',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+async function idbPut(k,v){try{const d=await idb();await new Promise((ok,no)=>{const t=d.transaction('f','readwrite');t.objectStore('f').put(v,k);t.oncomplete=ok;t.onerror=no})}catch(e){}}
+async function idbGet(k){try{const d=await idb();return await new Promise((ok,no)=>{const q=d.transaction('f').objectStore('f').get(k);q.onsuccess=()=>ok(q.result);q.onerror=no})}catch(e){return null}}
+async function idbDel(k){try{const d=await idb();d.transaction('f','readwrite').objectStore('f').delete(k)}catch(e){}}
+async function prep(b){if(!T.cfg.ocr||!(T.cfg.p1||T.cfg.p2)||!/\.pdf$/i.test(b.file)||!b.mat)return;return ocrRange(b.mat)}
+async function ocrRange(m){const lo=+T.cfg.p1||1,hi=Math.min(+T.cfg.p2||m.pages||lo,m.pages||1e9),todo=[];m.ocr=m.ocr||{};
+for(let p=lo;p<=hi;p++)if(!m.ocr[p])todo.push(p);if(!todo.length)return;
+if(todo.length>40){toast('OCR gambar dibatasi 40 halaman per sesi; sisanya dilewati',5000);todo.length=40}
+const blob=await idbGet(T.email+'|'+m.id);if(!blob){toast('File PDF asli tidak tersimpan di perangkat ini; teks di gambar dilewati',5000);return}
+let W=null,added=0;
+try{const u=await loadLib('pdf');pdfjsLib.GlobalWorkerOptions.workerSrc=u.includes('cdnjs')?'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js':'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';await loadLib('ocr');
+const doc=await pdfjsLib.getDocument({data:await blob.arrayBuffer()}).promise;W=await Tesseract.createWorker('ind');
+for(const p of todo){toast(`Membaca teks di dalam gambar, halaman ${p} (${todo.indexOf(p)+1}/${todo.length})…`,120000);
+const pgx=await doc.getPage(p),vp=pgx.getViewport({scale:1.5}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;const x=c.getContext('2d');await pgx.render({canvasContext:x,viewport:vp}).promise;
+x.fillStyle='#fff';for(const it of (await pgx.getTextContent()).items){if(!it.str.trim())continue;const t=pdfjsLib.Util.transform(vp.transform,it.transform),h=Math.hypot(t[2],t[3]);x.fillRect(t[4]-2,t[5]-h-2,it.width*vp.scale+4,h+6)}
+const txt=(await W.recognize(c)).data.text,mk=mkBabs([txt],m.name,1,p-1),known=m.babs.flatMap(b=>b.items).find(y=>y[2]===p);
+if(mk[0]){mk[0].items.forEach(it=>{if(known)it[3]=known[3];(m.img=m.img||[]).push(it);added++})}m.ocr[p]=1;save()}
+toast(`Selesai membaca gambar: ${added} butir materi tambahan`,4000)}
+catch(e){toast('Membaca teks gambar gagal: '+e.message,6000)}finally{if(W)try{await W.terminate()}catch(e){}}}
 
 const LIB={pdf:['https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js','https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'],docx:['https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js','https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js'],ocr:['https://cdn.jsdelivr.net/npm/tesseract.js@5.0.5/dist/tesseract.min.js']},loaded={};
 function loadLib(k){if(!loaded[k])loaded[k]=(async()=>{for(const u of LIB[k]){try{await new Promise((ok,no)=>{const e=document.createElement('script');e.src=u;e.onload=ok;e.onerror=no;document.head.appendChild(e)});return u}catch(e){}}loaded[k]=null;throw new Error('pustaka pembaca file gagal dimuat (butuh internet)')})();return loaded[k]}
@@ -154,20 +189,21 @@ else if(/\.docx$/i.test(f.name)){await loadLib('docx');const pp=pageSplit((await
 else if(f.type.startsWith('image/')){await loadLib('ocr');toast('OCR foto '+f.name+' (pertama kali agak lama)…',120000);B=mkBabs([(await Tesseract.recognize(f,'ind')).data.text],f.name);pgs=1}}
 catch(e){toast('Gagal membaca '+f.name+': '+e.message,6000);continue}
 if(!B.length){toast('Tidak ada kalimat definisi yang bisa dibaca dari '+f.name+'. Coba PDF berteks atau foto yang lebih jelas.',7000);continue}
-D.mats.push({id:Date.now()+Math.random(),name:f.name,size:f.size,comp:c,path:pathOf(f.name),babs:B,real:1,pages:pgs||await pdfPages(f),pend:!T.online})}save();R();toast(T.online?'Terunggah ke Drive creator (simulasi)':'Offline: masuk antrean upload')}
+const mid=Date.now()+Math.random();D.mats.push({id:mid,name:f.name,size:f.size,comp:c,path:pathOf(f.name),babs:B,real:1,pages:pgs||await pdfPages(f),pend:!T.online});if(/\.pdf$/i.test(f.name))await idbPut(T.email+'|'+mid,f);toast('Selesai: '+B.reduce((a,b)=>a+b.items.length,0)+' butir materi terbaca dari '+f.name,5000)}save();R()}
 function delMat(id){const m=D.mats.find(x=>x.id===id);if(!m||!confirm('Hapus bahan “'+m.name+'”? Materi dan sumber soalnya tidak bisa dipakai lagi (riwayat nilai tetap tersimpan).'))return;
-D.mats=D.mats.filter(x=>x.id!==id);(D.dead=D.dead||[]).push(id);if(m.ai&&m.path)(D.trashQ=D.trashQ||[]).push(m.path);
+D.mats=D.mats.filter(x=>x.id!==id);idbDel(T.email+'|'+id);(D.dead=D.dead||[]).push(id);if(m.ai&&m.path)(D.trashQ=D.trashQ||[]).push(m.path);
 T.cfg.bab=0;T.cfg.p1=T.cfg.p2='';save();R();toast('Bahan dihapus'+(m.ai&&API?' (folder di Drive dipindah ke Sampah)':''));trashQ()}
 async function trashQ(){if(!API||!T.tok||!T.online||!D||!(D.trashQ||[]).length)return;
 for(const p of [...D.trashQ]){try{await api('/api/material/delete',{body:{path:p}});D.trashQ=D.trashQ.filter(x=>x!==p)}catch(e){break}}save()}
 function pasteM(){let B=parse($('#pt').value,'Catatan');if(!B.length)B=mkBabs(pageSplit($('#pt').value),'Catatan');if(!B.length)return toast('Teks belum cukup: tulis kalimat definisi (… adalah …) atau format “istilah: definisi”');const n='Catatan-'+(D.mats.length+1)+'.txt';D.mats.push({id:Date.now(),name:n,size:$('#pt').value.length,comp:Math.round($('#pt').value.length*.7),path:pathOf(n),babs:B,pend:!T.online});save();R()}
 
-function gen(items,t,fmt,n,focus){const ty=['mc','isian','esai','match','cerita'],pool=sh(focus||items),out=[];
-for(let i=0;i<n;i++){const [a,d]=pool[i%pool.length],f=fmt==='campuran'?ty[i%5]:fmt,o=sh(items.filter(x=>x[0]!==a)).map(x=>x[1]).slice(0,3),b={type:f,topic:t,term:a};
-if(f==='mc'||f==='cerita')out.push({...b,q:f==='cerita'?`Dalam kegiatan belajar, Sinta menemukan istilah “${a}”. Penjelasan yang paling tepat adalah…`:`Apa yang dimaksud dengan “${a}”?`,opts:sh([d,...o]),ans:d});
-else if(f==='isian')out.push({...b,q:`Isilah: ...... adalah ${d}.`,ans:a});
-else if(f==='esai')out.push({...b,q:`Jelaskan dengan kata-katamu: ${a}`,ans:d});
-else{const ps=sh(items).slice(0,4);out.push({...b,q:'Pasangkan istilah dengan artinya',pairs:ps,defs:sh(ps.map(p=>p[1])),term:ps[0][0]})}}
+function gen(items,t,fmt,n,focus){const ty=['mc','isian','esai','match','cerita'],pool=sh(focus||items),out=[],mask=(s,w)=>{const k=s.toLowerCase().indexOf(w.toLowerCase());return k<0?s:s.slice(0,k)+'......'+s.slice(k+w.length)};
+for(let i=0;i<n;i++){const it=pool[i%pool.length],a=it[0],d=it[1],c=it[4]==='c',f=fmt==='campuran'?ty[i%5]:fmt,b={type:f,topic:it[3]||t,term:a};
+if(f==='mc'||f==='cerita'){if(c){const ok=x=>x[0].toLowerCase()!==a.toLowerCase()&&!/\s/.test(x[0])&&x[0].length>=5&&(x[0][0]===x[0][0].toLowerCase())===(a[0]===a[0].toLowerCase()),near=[...new Set((focus||items).filter(ok).map(x=>x[0]))],far=[...new Set(items.filter(ok).map(x=>x[0]))],o=sh(near.length>=3?near:near.concat(far.filter(x=>!near.includes(x)))).slice(0,3);out.push({...b,q:(f==='cerita'?'Sinta membaca bahan ajarnya dan menemukan kalimat berikut. Kata apa yang tepat untuk melengkapinya? ':'Lengkapi kalimat berikut: ')+'“'+mask(d,a)+'”',opts:sh([a,...o]),ans:a})}
+else{const dd=items.filter(x=>x[0]!==a&&x[4]!=='c'),o=sh(dd.length>=3?dd:items.filter(x=>x[0]!==a)).map(x=>x[1]).slice(0,3);out.push({...b,q:f==='cerita'?`Dalam kegiatan belajar, Sinta menemukan istilah “${a}”. Penjelasan yang paling tepat adalah…`:`Apa yang dimaksud dengan “${a}”?`,opts:sh([d,...o]),ans:d})}}
+else if(f==='isian')out.push(c?{...b,q:'Isilah titik-titik: “'+mask(d,a)+'”',ans:a}:{...b,q:`Isilah: ...... adalah ${d}.`,ans:a});
+else if(f==='esai')out.push(c?{...b,q:`Jelaskan dengan kata-katamu isi bahan ajar yang berkaitan dengan “${a}”.`,ans:d}:{...b,q:`Jelaskan dengan kata-katamu: ${a}`,ans:d});
+else{const seen=new Set(),ps=sh((()=>{const base=focus||items,dp=base.filter(x=>x[4]!=='c'),p2=dp.length>=3?dp:base.filter(x=>x[1].length<=110);return p2.length>=2?p2:base})()).filter(x=>{const k=x[0].toLowerCase();if(seen.has(k))return false;seen.add(k);return true}).slice(0,4),df=x=>x[4]==='c'?mask(x[1],x[0]):x[1];out.push({...b,q:'Pasangkan istilah dengan artinya',pairs:ps.map(x=>[x[0],df(x)]),defs:sh(ps.map(df)),term:ps[0][0],topic:ps[0][3]||t})}}
 return out}
 const ov=(a,b)=>{const w=x=>x.toLowerCase().match(/\w{4,}/g)||[],A=new Set(w(a)),B=w(b);return B.length?Math.min(1,B.filter(x=>A.has(x)).length/(B.length*.5)):0};
 function grade(s,on){let sc=0,n=0,pend=0;const wr=[];
@@ -180,10 +216,10 @@ n++;sc+=v;if(v<.6)wr.push({topic:q.topic,type:q.type,term:q.term})});
 return {score:n?Math.round(sc/n*100):0,wrong:wr,pend}}
 
 function tick(sec,done){clearInterval(T.tm);T.left=sec;T.tm=setInterval(()=>{T.left--;const e=$('#tm');if(e)e.textContent=mmss(T.left);if(T.left<=0){clearInterval(T.tm);done()}},1000)}
-function startRead(){const b=babs()[T.cfg.bab];if(!b||bad(b))return;const f=sel(b);if(f&&!f.length)return toast('Tidak ada materi pada rentang halaman itu');T.phase='read';tick(T.cfg.lm*60,toQuiz);R()}
-function toQuiz(){const b=babs()[T.cfg.bab];if(!b||bad(b))return;const f=sel(b);if(f&&!f.length)return toast('Tidak ada materi pada rentang halaman itu');startQuiz(b,T.cfg.fmt,T.cfg.n,f)}
+async function startRead(){if(T.busy)return;const b0=babs()[T.cfg.bab];if(!b0||bad(b0))return;T.busy=1;try{await prep(b0)}finally{T.busy=0}const b=babs()[T.cfg.bab],f=sel(b);if(f&&!f.length)return toast('Tidak ada materi pada rentang halaman itu');T.phase='read';tick(T.cfg.lm*60,toQuiz);R()}
+async function toQuiz(){if(T.busy)return;const b0=babs()[T.cfg.bab];if(!b0||bad(b0))return;T.busy=1;try{await prep(b0)}finally{T.busy=0}const b=babs()[T.cfg.bab],f=sel(b);if(f&&!f.length)return toast('Tidak ada materi pada rentang halaman itu');startQuiz(b,T.cfg.fmt,T.cfg.n,f)}
 async function startQuiz(b,fmt,n,focus){let qs=[];
-if(API&&T.tok&&T.online){toast('AI sedang menyusun soal…');try{qs=(await api('/api/quiz',{body:{items:b.items.slice(0,80),topic:b.t,fmt,n,focus:focus&&focus.slice(0,80),level:lvl()}})).qs||[]}catch(e){toast('AI tidak tersedia, memakai generator lokal')}}
+if(API&&T.tok&&T.online){toast('AI sedang menyusun soal…');try{qs=(await api('/api/quiz',{body:{items:sh(b.items).slice(0,80),topic:b.t,fmt,n,focus:focus&&sh(focus).slice(0,80),level:lvl()}})).qs||[]}catch(e){toast('AI tidak tersedia, memakai generator lokal')}}
 if(qs.length<n)qs=qs.concat(gen(b.items,b.t,fmt,n-qs.length,focus));
 T.q={bab:b.t,fmt,qs,ans:[],left:T.cfg.qm*60};D.draft=T.q;save();T.phase='quiz';T.tab='learn';tick(T.cfg.qm*60,fin);R()}
 function cancelQ(){const q=T.q,n=q?q.ans.filter(x=>x!=null&&x!=='').length:0,quiz=T.phase==='quiz';
@@ -198,15 +234,16 @@ async function sync(){let c=0;for(const s of Object.values(D.hist).flat().filter
 D.mats.forEach(f=>f.pend=false);save();await push();T.done=true;R();toast(`Sinkron selesai: ${c} sesi dinilai${API&&T.tok?', data tersinkron ke Google Drive':''}`)}
 function weakQuiz(){const e={},y={};H().forEach(s=>s.wrong.forEach(w=>{e[w.topic]=(e[w.topic]||0)+1;y[w.type]=(y[w.type]||0)+1}));
 const top=o=>Object.keys(o).sort((a,b)=>o[b]-o[a])[0],t=top(e);if(!t)return toast('Belum ada kesalahan tercatat — kerjakan latihan dulu');
-const b=babs().find(x=>x.t===t);if(!b)return toast('BAB tidak ditemukan');const terms=new Set();H().forEach(s=>s.wrong.forEach(w=>{if(w.topic===t)terms.add(w.term)}));
-T.done=false;startQuiz(b,top(y),5,b.items.filter(x=>terms.has(x[0])))}
+const b=babs().find(x=>x.items.some(it=>(it[3]||x.t)===t));if(!b)return toast('Bahan untuk topik ini tidak ditemukan (mungkin sudah dihapus)');const terms=new Set();H().forEach(s=>s.wrong.forEach(w=>{if(w.topic===t)terms.add(w.term)}));
+const inT=b.items.filter(x=>(x[3]||b.t)===t),foc=inT.filter(x=>terms.has(x[0]));T.done=false;startQuiz(b,top(y),5,foc.length?foc:inT)}
 
 function learnView(){const bs=babs(),p=P(),c=T.cfg,tone={kid1:'Hebat! Ayo baca pelan-pelan ya 🌟',kid2:'Siap menjelajah materi? 🚀',mid:'Pelajari poin-poin berikut.',senior:'Fokus pada konsep inti.'}[theme(p)];
-if(T.phase==='read'){const b=bs[c.bab];return `<div class=card><div class=row><b>${esc(b.t)}</b><span class=tm>⏱ <span id=tm>${mmss(T.left)}</span></span><button class=s onclick=cancelQ()>✖ Batalkan</button></div><p class=m>${tone}</p>${T.cfg.p1||T.cfg.p2?`<p class=m>Halaman ${T.cfg.p1||'awal'} s.d. ${T.cfg.p2||'akhir'}${b.sim?' (OCR per halaman masih simulasi: materi contoh dipakai untuk rentang ini)':''}</p>`:''}<ul>${(sel(b)||b.items).map(i=>`<li><b>${esc(i[0])}</b>: ${esc(i[1])}${b.sim?'':` <span class=m>(hal. ${pg(i,b.items.indexOf(i))})</span>`}</li>`).join('')}</ul><button onclick="clearInterval(T.tm);toQuiz()">Lanjut ke soal ▶</button> <button class=g onclick=cancelQ()>Batalkan</button></div>`}
+if(T.phase==='read'){const b=bs[c.bab];return `<div class=card><div class=row><b>${esc(b.t)}</b><span class=tm>⏱ <span id=tm>${mmss(T.left)}</span></span><button class=s onclick=cancelQ()>✖ Batalkan</button></div><p class=m>${tone}</p>${T.cfg.p1||T.cfg.p2?`<p class=m>Halaman ${T.cfg.p1||'awal'} s.d. ${T.cfg.p2||'akhir'}${b.sim?' (OCR per halaman masih simulasi: materi contoh dipakai untuk rentang ini)':''}</p>`:''}<ul>${(sel(b)||b.items).map(i=>`<li>${i[4]==='c'?hl(i[1],i[0]):`<b>${esc(i[0])}</b>: ${esc(i[1])}`}${b.sim?'':` <span class=m>(hal. ${pg(i,b.items.indexOf(i))})</span>`}</li>`).join('')}</ul><button onclick="clearInterval(T.tm);toQuiz()">Lanjut ke soal ▶</button> <button class=g onclick=cancelQ()>Batalkan</button></div>`}
 if(T.phase==='quiz'){const q=T.q;return `<div class=card><div class=row><b>${esc(q.bab)}</b><span class=tm>⏱ <span id=tm>${mmss(T.left)}</span></span><button class=s onclick=cancelQ()>✖ Batalkan</button></div><p class=m>Jawaban tersimpan otomatis, juga saat offline.</p></div>`+q.qs.map((x,i)=>`<div class=card><p><b>${i+1}.</b> ${esc(x.q)}</p>`+(x.opts?x.opts.map((o,j)=>`<label class=o><input type=radio name=q${i} ${q.ans[i]===o?'checked':''} onchange="A(${i},${j})"> ${esc(o)}</label>`).join(''):x.pairs?x.pairs.map((p,j)=>`<div class=row><span>${esc(p[0])}</span><select onchange="M(${i},${j},this.value)"><option value="">pilih…</option>${x.defs.map((d,k)=>`<option value=${k} ${(q.ans[i]||{})[j]===d?'selected':''}>${esc(d)}</option>`).join('')}</select></div>`).join(''):x.type==='esai'?`<textarea rows=3 oninput="A(${i},this.value,1)">${esc(q.ans[i]||'')}</textarea>`:`<input value="${esc(q.ans[i]||'')}" oninput="A(${i},this.value,1)">`)+`</div>`).join('')+`<button onclick=fin()>Kumpulkan ✔</button> <button class=g onclick=cancelQ()>Batalkan latihan</button>`}
 if(T.phase==='res'){const s=T.res;return `<div class=card><div class=big>${s.score}</div><p>${esc(s.bab)} · ${FM[s.fmt]}</p>${s.pend?`<p class=ban>${s.pend} soal esai menunggu penilaian AI saat online.</p>`:''}<button class=g onclick="ex('json')">JSON</button> <button class=g onclick="ex('csv')">CSV</button> <button class=g onclick="try{print()}catch(e){}">Cetak/PDF</button> <button onclick="T.phase='idle';R()">Latihan baru</button>${T.out?`<textarea rows=6 readonly>${esc(T.out)}</textarea>`:''}</div><div class=card><h3>Pembahasan</h3>${s.qs.map((q,i)=>`<p><b>${i+1}.</b> ${esc(q.q)}<br><span class=m>Kunci: ${q.pairs?q.pairs.map(p=>esc(p[0])+' = '+esc(p[1])).join('; '):esc(q.ans)}</span></p>`).join('')}</div>`}
-return `<div class=card><h3>Atur sesi belajar</h3>${bs.length?`<label>BAB<select onchange="T.cfg.bab=+this.value;T.cfg.p1=T.cfg.p2='';R()">${bs.map((b,i)=>`<option value=${i} ${i===c.bab?'selected':''}>${esc(b.t)} (${esc(b.file)})</option>`).join('')}</select></label>
-<div class=row><label>Dari halaman (opsional)<input type=number min=1 placeholder="semua" value="${c.p1}" oninput="T.cfg.p1=this.value"></label><label>Sampai halaman (opsional)<input type=number min=1 placeholder="semua" value="${c.p2}" oninput="T.cfg.p2=this.value"></label></div><p class=m>Rentang halaman: ${(()=>{const b=bs[c.bab];if(!b)return '';return b.sim?(b.pages?'1–'+b.pages+' (dari file)':'jumlah halaman file tidak terdeteksi, rentang bebas'):'1–'+Math.max(...b.items.map((it,i)=>pg(it,i)))})()}. Kosongkan untuk memakai seluruh BAB.</p>
+return `<div class=card><h3>Atur sesi belajar</h3>${bs.length?`<label>Bahan ajar<select onchange="T.cfg.bab=+this.value;T.cfg.p1=T.cfg.p2='';R()">${bs.map((b,i)=>`<option value=${i} ${i===c.bab?'selected':''}>${esc(b.file)}</option>`).join('')}</select></label>
+<div class=row><label>Dari halaman (opsional)<input type=number min=1 placeholder="semua" value="${c.p1}" oninput="T.cfg.p1=this.value"></label><label>Sampai halaman (opsional)<input type=number min=1 placeholder="semua" value="${c.p2}" oninput="T.cfg.p2=this.value"></label></div><p class=m>Rentang halaman: ${(()=>{const b=bs[c.bab];if(!b)return '';const mx=b.pages||Math.max(1,...b.items.map((it,i)=>pg(it,i)));return b.sim?(b.pages?'1–'+b.pages+' (dari file)':'tidak terdeteksi, rentang bebas'):'1–'+mx})()}. Kosongkan untuk memakai seluruh bahan ajar.</p>
+<label class=o><input type=checkbox ${c.ocr?'checked':''} onchange="T.cfg.ocr=this.checked"> Ikut baca teks di dalam gambar (OCR) pada halaman terpilih</label>
 <div class=row><label>Menit materi<input type=number min=1 value=${c.lm} oninput="T.cfg.lm=+this.value||10"></label><label>Menit soal<input type=number min=1 value=${c.qm} oninput="T.cfg.qm=+this.value||10"></label><label>Jumlah soal<input type=number min=1 max=20 value=${c.n} oninput="T.cfg.n=+this.value||5"></label></div>
 <label>Format soal<select onchange="T.cfg.fmt=this.value">${Object.entries(FM).map(([k,v])=>`<option value=${k} ${c.fmt===k?'selected':''}>${v}</option>`).join('')}</select></label>
 <button onclick=startRead()>Mulai belajar materi</button> <button class=g onclick=toQuiz()>Langsung latihan</button> ${D.draft?`<button class=g onclick=resume()>Lanjutkan sesi tersimpan</button>`:''}`:'<p class=m>Unggah materi dulu.</p>'}</div>`}
