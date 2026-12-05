@@ -7,9 +7,6 @@ services:
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
     healthCheckPath: /health
-    buildFilter:
-      includedPaths:
-        - backend/**
     envVars:
       - { key: LITE, value: "1" }
       - { key: AI_PROVIDER, value: groq }
