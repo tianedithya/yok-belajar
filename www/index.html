@@ -35,12 +35,12 @@ let T={email:'',cur:null,tab:'mat',online:navigator.onLine!==false,cfg:{bab:0,lm
 const key=()=>'yb:'+T.email;
 let pt=0;
 function save(){try{localStorage.setItem(key(),JSON.stringify(D))}catch(e){}if(API&&T.tok){clearTimeout(pt);pt=setTimeout(push,3000)}}
-async function push(){if(!API||!T.tok||!T.online||!D)return;try{await trashQ();const {draft,...d}=D;const r=await api('/api/sync',{body:{data:d}});Object.assign(D,r.data);try{localStorage.setItem(key(),JSON.stringify(D))}catch(e){}if(T.phase!=='quiz')R()}catch(e){}}
+async function push(){if(!API||!T.tok||T.lite||!T.online||!D)return;try{await trashQ();const {draft,...d}=D;const r=await api('/api/sync',{body:{data:d}});Object.assign(D,r.data);try{localStorage.setItem(key(),JSON.stringify(D))}catch(e){}if(T.phase!=='quiz')R()}catch(e){}}
 function loadD(){try{D=JSON.parse(localStorage.getItem(key())||'')}catch(e){D=null}D=D||{profiles:[],mats:[{id:1,name:'Contoh-Fotosintesis.txt',size:2048,comp:1400,path:'Drive/Contoh',babs:[SAMPLE]}],hist:{},draft:null}}
 function toast(m,ms){const e=$('#toast');e.textContent=m;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,ms||3800)}
 const P=()=>D&&D.profiles.find(p=>p.id===T.cur);
 const theme=p=>!p?'mid':p.j===0?(p.k<=3?'kid1':'kid2'):p.j===1?'mid':'senior';
-const babs=()=>D.mats.map(f=>({t:f.name.replace(/\.\w+$/,''),file:f.name,id:f.id,mat:f,sim:!f.ai&&!f.real&&!/\.txt$/i.test(f.name),pages:f.pages||0,items:[...f.babs.flatMap(b=>b.items.map(it=>it[3]?it:[it[0],it[1],it[2],b.t,it[4]])),...(f.img||[])]}));
+const babs=()=>D.mats.map(f=>({t:f.name.replace(/\.\w+$/,''),file:f.name,id:f.id,mat:f,cat:f.j==null?'-':catKey(f.j,f.k,f.m),catLabel:catLabel(f.j,f.k,f.m),sim:!f.ai&&!f.real&&!/\.txt$/i.test(f.name),pages:f.pages||0,items:[...f.babs.flatMap(b=>b.items.map(it=>it[3]?it:[it[0],it[1],it[2],b.t,it[4]])),...(f.img||[])]}));
 const H=()=>D.hist[T.cur]||[];
 const pg=(it,i)=>it[2]||Math.floor(i/2)+1;
 function bad(b){const mx=b.pages,a=+T.cfg.p1||0,z=+T.cfg.p2||0;if(mx&&(a>mx||z>mx)){toast('File ini hanya memiliki '+mx+' halaman');return 1}if(a&&z&&a>z){toast('Halaman awal harus lebih kecil dari halaman akhir');return 1}}
@@ -53,19 +53,22 @@ const r=await fetch(API+path,{method:'POST',headers:h,body:fd?o.body:JSON.string
 if(r.status===401&&T.tok){logout();toast('Sesi berakhir, silakan masuk lagi')}
 if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||r.status);return r.json()}
 async function login(){const e=$('#em').value.trim().toLowerCase();if(!/^\S+@\S+\.\S+$/.test(e))return toast('Masukkan email yang valid');
-if(API){if(!T.online)return toast('Butuh koneksi untuk masuk');try{const r=await api('/api/auth/start',{body:{email:e}});T.em=e;T.ticket=r.ticket;R();toast('Kode dikirim ke email Anda')}catch(x){toast('Gagal mengirim kode: '+x.message)}return}
+if(API){if(!T.online)return toast('Butuh koneksi untuk masuk');try{const r=await api('/api/auth/start',{body:{email:e}});T.em=e;T.ticket=r.ticket;T.lite=!!r.lite;R();toast(r.lite?'Masukkan kode akses dari pembuat aplikasi':'Kode dikirim ke email Anda')}catch(x){toast('Gagal mengirim kode: '+x.message)}return}
 T.email=e;loadD();T.cur=null;R()}
-async function verify(){try{const r=await api('/api/auth/verify',{body:{email:T.em,code:$('#cd').value.trim(),ticket:T.ticket}});T.tok=r.token;T.email=T.em;T.ticket='';localStorage.setItem('yb:sess',JSON.stringify({email:T.email,tok:T.tok}));loadD();T.cur=null;R();push()}catch(x){toast('Kode salah atau kedaluwarsa')}}
-async function essays(s){const it=s.qs.map((q,i)=>q.type==='esai'&&s.ans[i]?{i,q:q.q,key:q.ans,ans:s.ans[i]}:null).filter(Boolean);if(!it.length)return;
-try{const r=await api('/api/grade',{body:{items:it,level:lvl()}});s.es=s.es||{};r.scores.forEach((v,k)=>s.es[it[k].i]=v)}catch(e){}}
+async function verify(){try{const r=await api('/api/auth/verify',{body:{email:T.em,code:$('#cd').value.trim(),ticket:T.ticket}});T.tok=r.token;T.email=T.em;T.ticket='';localStorage.setItem('yb:sess',JSON.stringify({email:T.email,tok:T.tok,lite:!!T.lite}));loadD();T.cur=null;R();push()}catch(x){toast('Kode salah atau kedaluwarsa')}}
+async function essays(s){const it=s.qs.map((q,i)=>q.type==='esai'&&s.ans[i]?{i,q:q.q,key:q.ans,ans:s.ans[i]}:null).filter(Boolean);if(!it.length)return;const m=aiMode();
+try{let sc;if(m==='server')sc=(await api('/api/grade',{body:{items:it,level:lvl()}})).scores;
+else if(m==='direct')sc=(parseJSON(await claudeDirect(gradeSystem(lvl()),JSON.stringify(it.map(x=>({pertanyaan:x.q,kunci:x.key,jawaban:x.ans}))),1500)).scores||[]).map(v=>Math.min(1,Math.max(0,+v||0)));else return;
+s.es=s.es||{};sc.forEach((v,k)=>s.es[it[k].i]=v)}catch(e){}}
 function logout(){clearInterval(T.tm);T.email='';T.tok='';localStorage.removeItem('yb:sess');T.cur=null;T.phase='idle';R()}
 function net(){T.online=!T.online;R();if(T.online)sync()}
 addEventListener('online',()=>{if(D){T.online=true;sync()}});addEventListener('offline',()=>{T.online=false;if(D)R()});
 
 function R(){applyTheme();const a=$('#app');
-if(!T.email){a.innerHTML=`<div class=card><h1>📚 YOK BELAJAR!</h1><p class=m>${T.ticket?'Kode 6 digit sudah dikirim ke '+esc(T.em)+'.':'Masuk dengan email. Semua data terikat pada email ini.'}</p>${T.ticket?`<input id=cd inputmode=numeric maxlength=6 placeholder="Kode 6 digit" onkeydown="if(event.key==='Enter')verify()"><button onclick=verify()>Verifikasi</button> <button class=g onclick="T.ticket='';R()">Ganti email</button>`:`<input id=em type=email placeholder="email@contoh.com" onkeydown="if(event.key==='Enter')login()"><button onclick=login()>${API?'Kirim kode':'Masuk'}</button>`}</div>`;return}
+if(!T.email){a.innerHTML=`<div class=card><h1>📚 YOK BELAJAR!</h1><p class=m>${T.ticket?(T.lite?'Masukkan kode akses yang diberikan pembuat aplikasi.':'Kode 6 digit sudah dikirim ke '+esc(T.em)+'.'):'Masuk dengan email. Semua data terikat pada email ini.'}</p>${T.ticket?`<input id=cd inputmode=numeric placeholder="${T.lite?'Kode akses':'Kode 6 digit'}" onkeydown="if(event.key==='Enter')verify()"><button onclick=verify()>Verifikasi</button> <button class=g onclick="T.ticket='';R()">Ganti email</button>`:`<input id=em type=email placeholder="email@contoh.com" onkeydown="if(event.key==='Enter')login()"><button onclick=login()>${API?'Lanjut':'Masuk'}</button>`}</div>`;return}
 const p=P();
-let h=`<header><b>📚 YOK BELAJAR!</b><span class=m>${esc(T.email)}</span><button class="s ${T.online?'on':'off'}" onclick=net()>${T.online?'● Online':'○ Offline'}</button><button class=s onclick=logout()>Keluar</button></header>`;
+let h=`<header><b>📚 YOK BELAJAR!</b><span class=m>${esc(T.email)}</span><button class="s ${T.online?'on':'off'}" onclick=net()>${T.online?'● Online':'○ Offline'}</button><button class=s onclick="T.showAI=!T.showAI;R()">⚙ AI</button><button class=s onclick=logout()>Keluar</button></header>`;
+if(T.showAI)h+=aiPanel();
 if(!T.online)h+=`<div class=ban>Mode offline: materi tersimpan tetap bisa dipelajari; esai dan upload menunggu sinkronisasi.</div>`;
 else if(pendN())h+=`<div class=ban class=row>${pendN()} item menunggu sinkronisasi. <button class=s onclick=sync()>Sinkronkan</button></div>`;
 if(T.done&&T.online)h+=`<div class=ban>✅ Tersinkron. Akses penuh terbuka: <button class=s onclick="T.tab='learn';T.phase='idle';T.done=false;R()">Latihan baru</button> <button class=s onclick=weakQuiz()>Latihan dari kelemahan</button></div>`;
@@ -105,17 +108,28 @@ function addP(){const f=T.f;if(D.profiles.length>=5)return toast('Kuota penuh: m
 D.profiles.push({id:Date.now(),n:f.n.trim(),j:f.j,k:f.k,m:f.m,av:AV[D.profiles.length%5]});T.f={j:0,k:1,m:'',n:''};save();R()}
 function delP(id){if(!confirm('Hapus profil dan riwayatnya?'))return;D.profiles=D.profiles.filter(p=>p.id!==id);delete D.hist[id];(D.dead=D.dead||[]).push(id);save();R()}
 
-function matView(){return `<div class=card><h3>Unggah bahan pelajaran</h3><div class=drop ondragover="event.preventDefault()" ondrop="event.preventDefault();addFiles(event.dataTransfer.files)"><p>Drop foto / DOCX / PDF di sini</p><input type=file multiple accept=".jpg,.jpeg,.png,.webp,.docx,.pdf,.txt" onchange="addFiles(this.files)"></div>
+const catKey=(j,k,m)=>`${j}|${k}|${m||''}`,catLabel=(j,k,m)=>j==null||isNaN(j)?'Belum dikategorikan':`${J[j]} · Kelas ${k}${j===1?' ('+(k+6)+')':j>1?' ('+(k+9)+')':''}${m?' · '+m:''}`,pkey=p=>p?catKey(p.j,p.k,p.m):'',parseCat=v=>{const a=String(v).split('|');return {j:+a[0],k:+a[1],m:a[2]||''}};
+function catOpts(cur){let o='';J.forEach((jn,j)=>{o+=`<optgroup label='${jn}'>`;for(let k=1;k<=(j===0?6:3);k++)for(const m of (JUR[j]||[''])){const v=catKey(j,k,m);o+=`<option value='${v}' ${v===cur?'selected':''}>${catLabel(j,k,m)}</option>`}o+='</optgroup>'});return o}
+const upCat=()=>{if(T.upP!==T.cur){T.upP=T.cur;T.up=pkey(P())||catKey(0,1,'')}return T.up};
+function setUp(v){T.up=v}
+function setMatCat(id,v){const f=D.mats.find(x=>x.id===id);if(!f||!v)return;const c=parseCat(v);f.j=c.j;f.k=c.k;f.m=c.m;save();R();toast('Kategori diubah: '+catLabel(c.j,c.k,c.m))}
+function catList(){const m=new Map();babs().forEach(b=>m.set(b.cat,b.catLabel));return [...m].sort((a,b)=>a[0]<b[0]?-1:1)}
+function fixCfg(){const c=T.cfg,bs=babs();if(c.catP!==T.cur){c.catP=T.cur;const k=pkey(P());c.cat=bs.some(b=>b.cat===k)?k:'all'}
+const list=bs.filter(b=>c.cat==='all'||b.cat===c.cat);if(!list.some(b=>String(b.id)===String(c.mat)))c.mat=list[0]?list[0].id:null;return list}
+function curB(){fixCfg();return babs().find(b=>String(b.id)===String(T.cfg.mat))}
+function matView(){const cur=upCat(),grp=new Map(),mine=pkey(P());
+[...D.mats].sort((a,b)=>(a.j==null?-1:a.j)-(b.j==null?-1:b.j)||(a.k||0)-(b.k||0)||String(a.m||'').localeCompare(String(b.m||''))).forEach(f=>{const k=f.j==null?'-':catKey(f.j,f.k,f.m);(grp.get(k)||grp.set(k,[]).get(k)).push(f)});
+return `<div class=card><h3>Unggah bahan pelajaran</h3><label>Kategori bahan (jenjang · kelas · jurusan)<select onchange='setUp(this.value)'>${catOpts(cur)}</select></label><p class=m>File yang di-drop di bawah ini masuk ke kategori tersebut. Kategori tiap file bisa diubah lagi di daftar.</p><div class=drop ondragover="event.preventDefault()" ondrop="event.preventDefault();addFiles(event.dataTransfer.files)"><p>Drop foto / DOCX / PDF di sini</p><input type=file multiple accept=".jpg,.jpeg,.png,.webp,.docx,.pdf,.txt" onchange="addFiles(this.files)"></div>
 <p class=m>Mode demo membaca langsung di browser: PDF berteks, DOCX, dan foto/scan (OCR bahasa Indonesia, butuh internet saat pertama membaca). Soal dibuat dari kalimat penting di bahan ajar. Teks di dalam gambar dibaca (OCR) pada halaman yang Anda pilih saat memulai sesi. Untuk hasil terbaik gunakan backend AI.</p>
 <textarea id=pt rows=4 placeholder="Tempel materi:&#10;BAB 2 Judul&#10;istilah: definisi"></textarea><button class=g onclick=pasteM()>Tambah dari teks</button></div>
-<div class=card><h3>Database pusat (Google Drive creator)</h3>${D.mats.map(f=>`<div class=row><span>📄 <b>${esc(f.name)}</b> <span class=m>${f.babs.length} BAB · ${f.babs.reduce((a,b)=>a+b.items.length,0)} butir · ${kb(f.size)} → ${kb(f.comp)} (hemat ${Math.round(100-f.comp/f.size*100)}%) ${f.pend?'⏳ antre upload':'☁️'}</span></span><button class=d style='padding:4px 10px' onclick='delMat(${JSON.stringify(f.id)})'>🗑 Hapus</button></div><div class=m>${esc(f.path)}/index.json</div>`).join('')}</div>`}
+<div class=card><h3>Bahan ajar tersimpan (per jenjang dan kelas)</h3>${D.mats.length?[...grp].map(([k,fs])=>{const c=parseCat(k);return `<h4 style='margin:14px 0 4px'>${k==='-'?'Belum dikategorikan':catLabel(c.j,c.k,c.m)}${k===mine?' <span class=m>(kelas anak ini)</span>':''}</h4>`+fs.map(f=>`<div class=row><span>📄 <b>${esc(f.name)}</b> <span class=m>${f.babs.reduce((a,b)=>a+b.items.length,0)} butir · ${kb(f.size)} → ${kb(f.comp)} (hemat ${Math.round(100-f.comp/f.size*100)}%) ${f.pend?'⏳ antre upload':'☁️'}</span></span><span><select style='width:auto;max-width:230px' onchange='setMatCat(${JSON.stringify(f.id)},this.value)'>${f.j==null?'<option value="" selected>Pilih kategori…</option>':''}${catOpts(f.j==null?'':catKey(f.j,f.k,f.m))}</select> <button class=d style='padding:4px 10px' onclick='delMat(${JSON.stringify(f.id)})'>🗑 Hapus</button></span></div>`).join('')}).join(''):'<p class=m>Belum ada bahan ajar.</p>'}</div>`}
 async function comp(f){if(f.type.startsWith('image/'))try{const b=await createImageBitmap(f),s=Math.min(1,1600/Math.max(b.width,b.height)),c=document.createElement('canvas');c.width=b.width*s;c.height=b.height*s;c.getContext('2d').drawImage(b,0,0,c.width,c.height);const o=await new Promise(r=>c.toBlob(r,'image/jpeg',.8));return Math.min(o.size,f.size)}catch(e){}return Math.round(f.size*.7)}
 async function pdfPages(f){if(!/\.pdf$/i.test(f.name))return 0;try{const t=new TextDecoder('latin1').decode(await f.arrayBuffer());return (t.match(/\/Type\s*\/Page(?![s\w])/g)||[]).length}catch(e){return 0}}
 function parse(tx,name){const B=[];let c=null,pg0=null;tx.split(/\r?\n/).forEach(l=>{l=l.trim();if(!l)return;const mp=l.match(/^(?:hal(?:aman)?|hlm|page)\.?\s*(\d+)\s*$/i);if(mp){pg0=+mp[1];return}if(/^bab\b/i.test(l)){c={t:l,items:[]};pg0=null;B.push(c)}else if(l.includes(':')){if(!c){c={t:'BAB 1 – '+name,items:[]};B.push(c)}const i=l.indexOf(':');c.items.push([l.slice(0,i).trim(),l.slice(i+1).trim(),pg0])}});return B.filter(b=>b.items.length)}
-function pathOf(n){const p=P();return `Drive/${J[p.j]}/Kelas ${p.k}${p.m?'/'+p.m:''}/${T.email}/${n}`}
-const STOP=new Set(['adalah','merupakan','tersebut','dengan','untuk','sebagai','karena','dalam','pada','yang','dari','akan','dapat','sehingga','tetapi','namun','setiap','berbagai','banyak','semua','antara','bahwa','secara','sangat','lebih','serta','ketika','setelah','sebelum','kembali','sebuah','mereka','kemudian','menjadi','memiliki','melakukan','beberapa','bertujuan','menurutmu','tubuhmu','tubuh','kehidupan','mengenai','tentang','seperti','misalnya','contohnya','sebagian','selain','dilakukan','digunakan','diperlukan','memerlukan','membutuhkan','kegiatan','pembelajaran','pelajari','kalian','dirinya','tersebut','lainnya','masing-masing','sementara','akhirnya','bersama','sampai','selanjutnya','biasanya','umumnya','terutama','khususnya','sering','mudah','cukup','jauh','langsung','dahulu','lakukan','terlebih','mengetahui','diketahui','menggunakan','bahkan','hingga','nantinya','sekitarmu','penting','perjalanan','sekarang','menyelidiki','kalimat','berikut','bagian','tempat','waktunya','temukan','menjadi','mereka','hadapan']);
+function pathOf(n,c){c=c||parseCat(upCat());return `Drive/${J[c.j]}/Kelas ${c.k}${c.m?'/'+c.m:''}/${T.email}/${n}`}
+const STOP=new Set(['adalah','merupakan','tersebut','dengan','untuk','sebagai','karena','dalam','pada','yang','dari','akan','dapat','sehingga','tetapi','namun','setiap','berbagai','banyak','semua','antara','bahwa','secara','sangat','lebih','serta','ketika','setelah','sebelum','kembali','sebuah','mereka','kemudian','menjadi','memiliki','melakukan','beberapa','bertujuan','menurutmu','tubuhmu','tubuh','kehidupan','mengenai','tentang','seperti','misalnya','contohnya','sebagian','selain','dilakukan','digunakan','diperlukan','memerlukan','membutuhkan','kegiatan','pembelajaran','pelajari','kalian','dirinya','tersebut','lainnya','masing-masing','sementara','akhirnya','bersama','sampai','selanjutnya','biasanya','umumnya','terutama','khususnya','sering','mudah','cukup','jauh','langsung','dahulu','lakukan','terlebih','mengetahui','diketahui','menggunakan','bahkan','hingga','nantinya','sekitarmu','penting','perjalanan','sekarang','menyelidiki','kalimat','berikut','bagian','tempat','waktunya','temukan','menjadi','mereka','hadapan','paling','contoh','pertanyaan','kumpulan','jenis','macam']);
 const IMPR=/^(?:bacalah|salinlah|lakukan(?:lah)?|amati(?:lah)?|buat(?:lah)?|tuliskan|tulislah|diskusikan(?:lah)?|carilah|cari|jawablah|jawab|isilah|isi|perhatikan(?:lah)?|ayo|coba(?:lah)?|kerjakan|siapkan|tentukan|gambarlah|tanyakan|bandingkan|kumpulkan|presentasikan|catatlah|catat|gunakan|pilihlah|renungkan|apakah|bagaimana|mengapa|siapa|apa|kapan|di mana|ke mana|menurutmu|masih ingatkah|ya,|hati-hati)\b/i;
-const SKIP=/buku tugas|buku catatan|gurumu|kelompok|temanmu|teman sekelas|halaman \d+|gambar (?:di atas|berikut|tersebut)|tabel (?:berikut|di atas)|kolom|mari kita|kegiatan berikut|amati|catat|rasakan|ambil |keluarkan/i;
+const SKIP=/buku tugas|buku catatan|gurumu|kelompok|temanmu|teman sekelas|halaman \d+|gambar (?:di atas|berikut|tersebut)|tabel (?:berikut|di atas)|kolom|mari kita|kegiatan berikut|amati|catat|rasakan|ambil |keluarkan|jakarta\s*:|bandung\s*:|yogyakarta\s*:|surabaya\s*:|\bpress\b|penerbit|isbn|https?:|www\.|diakses|kemendikbud|kemdikbud|et al|\bvol\./i;
 const FW=/\b(?:yang|dan|untuk|dengan|dari|pada|dalam|adalah|akan|dapat|karena|atau|sebagai|sehingga|agar|oleh|juga|tidak)\b/i,CAPR=x=>{const w=x.split(/\s+/);return w.slice(1).filter(y=>/^[A-Z]/.test(y)).length/w.length>.3};
 function pageSplit(t,per=3000){const P=t.split(/\n\s*\n/),o=[];let c='';for(const p of P){if(c.length+p.length>per&&c){o.push(c);c=''}c+=p+'\n\n'}if(c.trim())o.push(c);return o.length?o:[t]}
 function paras(text){const L=text.split(/\r?\n/).map(x=>x.trim()),o=[];let a='';for(const l of L){if(!l){if(a)o.push(a);a='';continue}if(a&&/[.!?:;]$/.test(a)){o.push(a);a=l}else a=a?(a.endsWith('-')?a.slice(0,-1)+l:a+' '+l):l}if(a)o.push(a);return o}
@@ -123,12 +137,13 @@ function mkBabs(pages,name,min=2,off=0){
 const base=name.replace(/\.\w+$/,''),n=pages.length,norm=l=>l.trim().toLowerCase().replace(/\d+/g,'#').replace(/\s+/g,' '),cnt=new Map();
 const HB=/^bab\s+(\d+|[ivxlc]+)\s*\|\s*(.+?)\s*\d*\s*$/i,HG=/^bab\s+(\d+|[ivxlc]+)\b\s*[.:–-]?\s*([^.]{3,80})$/i,HS=/^([A-E])\.\s+([A-Z].{3,70})$/;
 pages.forEach(t=>new Set(t.split(/\r?\n/).map(norm)).forEach(k=>{if(k.length>3)cnt.set(k,(cnt.get(k)||0)+1)}));
-const lim=Math.max(4,n*.08);let bab='',sub='';const rows=[],df=new Map();
+const lim=Math.max(4,n*.08);let bab='',sub='',skip=false;const rows=[],df=new Map();
 pages.forEach((txt,pi)=>{const keep=[];
 for(const raw of txt.split(/\r?\n/)){const s=raw.trim();if(!s)continue;
 let m=s.match(HB)||(!/\.{4,}/.test(s)&&s.match(HG));
-if(m&&!/[.!?]$/.test(m[2])){const t=`Bab ${m[1]} – ${m[2].trim()}`;if(t!==bab){bab=t;sub=''}continue}
-if(/\.{4,}/.test(s))continue;
+if(/^(?:daftar pustaka|glosarium|indeks|sumber gambar|profil (?:penulis|penyunting|ilustrator|desainer)|kata pengantar|prakata|daftar isi)\b/i.test(s)){skip=true;continue}
+if(m&&!/[.!?]$/.test(m[2])){skip=false;const t=`Bab ${m[1]} – ${m[2].trim()}`;if(t!==bab){bab=t;sub=''}continue}
+if(skip)continue;if(/\.{4,}/.test(s))continue;
 if(n>=6&&cnt.get(norm(s))>=lim&&s.length<110)continue;
 if((m=s.match(HS))&&!/[.!?,]$/.test(s)){sub=`${m[1]}. ${m[2]}`;continue}
 keep.push(s)}
@@ -145,9 +160,122 @@ const out=[],per=new Map(),seen=new Set();
 for(const r of rows){const k=per.get(r[2])||0;if(k>=6||out.length>=600)continue;
 if(r[4]==='c'){const fw=r[1].split(/\s+/)[0].toLowerCase(),sc=x=>{const c=df.get(x.toLowerCase())||1;return(c>=2&&c<=60?2:0)+(/^(me|ber|ter|di|ke)/i.test(x)||/nya$/i.test(x)?0:1)+x.length/30},w=(r[1].match(/[A-Za-zÀ-ÿ]{6,}/g)||[]).filter(x=>x.toLowerCase()!==fw&&!STOP.has(x.toLowerCase())&&/^[a-zà-ÿ]/.test(x)).map(x=>({x,s:sc(x)})).sort((a,b)=>b.s-a.s)[0];if(!w)continue;r[0]=w.x}
 let t=String(r[0]).replace(/^(pengertian|definisi|yang dimaksud dengan)\s+/i,'').replace(/^[“"']+|[”"']+$/g,'').trim(),d=String(r[1]).replace(/[.\s]+$/,'').trim();
-if(/\d/.test(t)||t.length<3||t.split(/\s+/).length>8||d.length<12)continue;const key=t.toLowerCase()+'|'+r[3];if(seen.has(key))continue;seen.add(key);
+if(/\d/.test(t)||/[,;:]/.test(t)||/^(?:terjadi|adanya|ada|hal|ini|itu|kita|kamu|ia|dia|mereka)\b/i.test(t)||/\b(?:kamu|kita|kalian|tugas|sekarang|berikut|contoh|gambar|tabel)\b/i.test(t)||t.length<3||t.split(/\s+/).length>8||d.length<12)continue;const key=t.toLowerCase()+'|'+r[3];if(seen.has(key))continue;seen.add(key);
 per.set(r[2],k+1);out.push([t,d,r[2],r[3],r[4]])}
 return out.length>=min?[{t:base,items:out}]:[]}
+/*QUIZAI-START*/
+const TYPES = ['mc', 'isian', 'esai', 'match', 'cerita'];
+const LVN = ['SD/MI', 'SMP/MTs', 'SMA/MA', 'SMK/MAK'];
+const shuffle = a => [...a].sort(() => Math.random() - .5);
+
+function levelInfo(l = {}) {
+  const j = l.j ?? 0, k = +l.k || 1, jur = l.m ? ` yang relevan dengan jurusan ${l.m}` : '';
+  if (j === 0 && k <= 3) return { nopt: 3, match: 4, extra: 0, age: `${k + 5}-${k + 6} tahun (SD kelas ${k})`, tone: 'hangat dan menyemangati', bloom: 'C1 mengingat dan C2 memahami sederhana',
+    style: 'kalimat pendek (maksimal 15 kata), kosakata sehari-hari, contoh konkret dari rumah, sekolah, dan permainan, tanpa istilah asing' };
+  if (j === 0) return { nopt: 4, match: 5, extra: 1, age: `${k + 5}-${k + 6} tahun (SD kelas ${k})`, tone: 'ramah dan memotivasi', bloom: 'C1-C3 (mengingat, memahami, menerapkan pada situasi sederhana)',
+    style: 'kalimat jelas (maksimal 22 kata), konteks kehidupan sehari-hari dan lingkungan sekitar, istilah baru dijelaskan lewat konteks' };
+  if (j === 1) return { nopt: 4, match: 5, extra: 2, age: `${k + 11}-${k + 12} tahun (SMP kelas ${k + 6})`, tone: 'netral, rapi, tidak kekanak-kanakan', bloom: 'C2-C4 (memahami, menerapkan, menganalisis sederhana)',
+    style: 'bahasa baku yang rapi; boleh memakai stimulus singkat (teks pendek, tabel kecil, situasi nyata)' };
+  return { nopt: 5, match: 6, extra: 2, age: `${k + 14}-${k + 15} tahun (${j === 2 ? 'SMA' : 'SMK'} kelas ${k + 9})`, tone: 'ringkas dan akademik', bloom: 'C3-C5 (menerapkan, menganalisis, mengevaluasi; bernalar, bukan sekadar menghafal)',
+    style: `bahasa akademik ringkas; stimulus berupa kasus, data, atau situasi${jur}` };
+}
+
+const typePlan = (fmt, n, l) => {
+  if (fmt === 'match') return Array(Math.min(3, Math.max(1, Math.ceil(n / levelInfo(l).match)))).fill('match');
+  let m = 0;
+  return Array.from({ length: n }, (_, i) => { let t = TYPES.includes(fmt) ? fmt : TYPES[i % 5]; if (t === 'match' && m++ >= 1) t = 'mc'; return t; });
+};
+
+function parseJSON(t) {
+  const s = String(t).replace(/```json|```/g, '');
+  const a = ['{', '['].map(c => s.indexOf(c)).filter(i => i >= 0);
+  if (!a.length) throw new Error('JSON tidak ditemukan');
+  return JSON.parse(s.slice(Math.min(...a), Math.max(s.lastIndexOf('}'), s.lastIndexOf(']')) + 1));
+}
+
+function quizSystem(l = {}) {
+  const li = levelInfo(l), lv = LVN[l.j ?? 0] || 'sekolah';
+  return `Kamu adalah penulis soal asesmen sekolah Indonesia yang berpengalaman (Kurikulum Merdeka). Tulis soal untuk siswa ${lv} kelas ${l.k || ''}, usia ${li.age}.
+Gaya bahasa: ${li.style}. Level kognitif: ${li.bloom}. Nada pembahasan: ${li.tone}.
+
+SUMBER: gunakan HANYA isi "bahan" yang diberikan sebagai dasar kunci jawaban. Abaikan bagian yang bukan materi (daftar pustaka, penerbit, nomor halaman, instruksi kegiatan, label gambar, percakapan balon, ucapan).
+KUALITAS POKOK SOAL: tiap soal menguji satu konsep penting; pokok soal lengkap dan jelas sehingga bisa dijawab tanpa melihat opsi; tidak ambigu; jangan menghilangkan kata sembarang dari kalimat; jangan menanyakan hal sepele (nomor halaman, nama penulis); campurkan tingkat kesulitan (kira-kira 30% mudah, 50% sedang, 20% sulit sesuai jenjang). Beri label "topik" dari penanda [hal | topik] terdekat pada bahan.
+PILIHAN GANDA (mc): ${li.nopt} opsi, tepat satu benar, posisi kunci acak. Pengecoh WAJIB: (1) masuk akal bagi siswa yang belum paham penuh, (2) berasal dari miskonsepsi umum atau konsep yang mirip/berdekatan pada bahan yang sama, (3) salah untuk pertanyaan ini tetapi tidak absurd, (4) sekategori dan sebentuk dengan kunci (panjang, jenis kata, satuan) agar kunci tidak bisa ditebak dari bentuknya, (5) tidak memuat "semua benar", "semua salah", atau "tidak ada jawaban". DILARANG memakai kutipan acak dari bahan, angka/tahun acak, nama penerbit, atau hal yang tidak berkaitan dengan topik soal.
+CERITA/STUDI KASUS (cerita): skenario 2-4 kalimat sesuai usia (tokoh bernama Indonesia, situasi nyata) lalu satu pertanyaan penalaran dengan opsi seperti mc.
+ISIAN: pokok soal lengkap dengan satu titik-titik ......; jawaban 1-3 kata; isi "alt" dengan sinonim/ejaan lain yang boleh diterima.
+ESAI: pertanyaan terbuka yang meminta penjelasan atau alasan; "ans" berisi kunci 2-4 poin penting.
+MENJODOHKAN (match): hanya SATU soal per set. "q" berupa perintah menjodohkan yang jelas (contoh: "Jodohkan setiap organ pencernaan di kolom A dengan fungsinya di kolom B."). "pairs": tepat ${li.match} pasang [kolom A, kolom B]. Semua baris memakai SATU jenis hubungan yang sama (istilah-pengertian, organ-fungsi, tokoh-peran, penyakit-penyebab, dst). Kolom A singkat (maksimal 5 kata), kolom B singkat (maksimal 12 kata), setiap jawaban hanya cocok dengan satu item A. "extra": ${li.extra} jawaban pengecoh tambahan untuk kolom B yang masuk akal tetapi tidak cocok dengan item A mana pun.
+PEMBAHASAN: tiap soal punya "why": 1-2 kalimat yang menjelaskan mengapa kunci benar dan, untuk mc, miskonsepsi yang diwakili pengecoh terkuat.
+KELUARAN: HANYA JSON array sepanjang rencana_tipe; elemen ke-i bertipe rencana_tipe[i] dan memuat "type". Skema: mc/cerita {"type","topik","term","q","opts":[...],"ans":"persis salah satu opts","why"}; isian {"type","topik","term","q","ans","alt":[],"why"}; esai {"type","topik","term","q","ans","why"}; match {"type","topik","term","q","pairs":[[A,B]],"extra":[B],"why"}.`;
+}
+
+const reviewSystem = (l = {}) => `Kamu editor asesmen yang teliti untuk siswa ${LVN[l.j ?? 0] || 'sekolah'} kelas ${l.k || ''}. Periksa setiap soal terhadap "bahan": (a) kunci benar menurut bahan; (b) hanya satu opsi yang benar; (c) semua pengecoh masuk akal, berkaitan dengan topik soal, dan salah; (d) tidak ada opsi tak relevan (kutipan daftar pustaka, angka acak, kata tidak berhubungan); (e) bahasa dan tingkat kesulitan sesuai jenjang; (f) tidak ada kesalahan fakta; (g) untuk menjodohkan: satu jenis hubungan, tidak ambigu, ada pengecoh yang masuk akal. Perbaiki soal yang kurang baik (ganti pengecoh buruk dengan yang lebih logis dan tetap bersumber dari bahan). Hapus soal yang tidak bisa diperbaiki; jangan menambah soal baru. Balas HANYA JSON array dengan skema yang sama.`;
+
+const gradeSystem = (l = {}) => `Kamu guru yang menilai jawaban esai siswa ${LVN[l.j ?? 0] || 'sekolah'} kelas ${l.k || ''}. Tiap item berisi pertanyaan, kunci, dan jawaban siswa. Beri skor 0 sampai 1 (kelipatan 0.25) berdasarkan kesesuaian makna dengan kunci; toleran pada ejaan dan gaya bahasa; jawaban kosong = 0. Balas HANYA JSON: {"scores":[...]} sepanjang jumlah item, urutan sama.`;
+
+const buildUser = ({ topic, plan, passage }) => JSON.stringify({ topik_besar: topic, rencana_tipe: plan, bahan: passage });
+
+function normQuiz(raw, plan, topic, l = {}) {
+  const li = levelInfo(l), out = [], onlyMatch = plan.every(t => t === 'match');
+  let hasMatch = false;
+  const BAD = /semua (?:jawaban )?(?:di atas )?(?:benar|salah)|tidak ada jawaban|jakarta\s*:|\bpress\b|isbn|https?:/i;
+  (Array.isArray(raw) ? raw : []).forEach((x, i) => {
+    if (!x || typeof x.q !== 'string' || !x.q.trim()) return;
+    const t = TYPES.includes(x.type) ? x.type : plan[i];
+    if (!t) return;
+    const b = { type: t, topic: String(x.topik || topic).slice(0, 140), term: String(x.term || '').slice(0, 80) || '-', q: x.q.trim(), why: String(x.why || '').slice(0, 320) };
+    if (t === 'mc' || t === 'cerita') {
+      const ans = String(x.ans || '').trim();
+      const o = [...new Set((x.opts || []).map(v => String(v).trim()).filter(v => v && v.length <= 220 && !BAD.test(v)))];
+      if (!ans || !o.includes(ans)) return;
+      const wrong = o.filter(v => v !== ans);
+      if (wrong.length < 2) return;
+      out.push({ ...b, opts: shuffle([ans, ...wrong.slice(0, li.nopt - 1)]), ans });
+    } else if (t === 'isian' || t === 'esai') {
+      if (!x.ans) return;
+      const r = { ...b, ans: String(x.ans) };
+      if (t === 'isian') r.alt = (Array.isArray(x.alt) ? x.alt : []).map(String).slice(0, 5);
+      out.push(r);
+    } else if (t === 'match') {
+      if (hasMatch && !onlyMatch) return;
+      const seen = new Set();
+      const pairs = (x.pairs || []).filter(p => Array.isArray(p) && p[0] && p[1]).map(p => [String(p[0]).trim(), String(p[1]).trim()])
+        .filter(p => { const k = p[0].toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 8);
+      if (pairs.length < 3) return;
+      const bs = new Set(pairs.map(p => p[1].toLowerCase()));
+      const extra = (Array.isArray(x.extra) ? x.extra : []).map(v => String(v).trim()).filter(v => v && !bs.has(v.toLowerCase()) && !BAD.test(v)).slice(0, 3);
+      hasMatch = true;
+      out.push({ ...b, term: pairs[0][0], pairs, extra, defs: shuffle([...pairs.map(p => p[1]), ...extra]) });
+    }
+  });
+  return out;
+}
+
+/*QUIZAI-END*/
+
+const aiKey=()=>{try{return localStorage.getItem('yb:key')||''}catch(e){return ''}};
+const aiMode=()=>API&&T.tok?'server':aiKey()?'direct':'local';
+async function claudeDirect(system,user,max){const mdl=(()=>{try{return localStorage.getItem('yb:model')}catch(e){return ''}})()||'claude-sonnet-5-5';
+const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':aiKey(),'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:mdl,max_tokens:max,system,messages:[{role:'user',content:user}]})});
+const j=await r.json();if(!r.ok)throw new Error((j.error&&j.error.message)||r.status);return j.content.filter(b=>b.type==='text').map(b=>b.text).join('')}
+async function aiQuiz(b,fmt,n,focus){const l=lvl(),plan=typePlan(fmt,n,l),src=await passage(b,focus);
+let raw=parseJSON(await claudeDirect(quizSystem(l),buildUser({topic:b.t,plan,passage:src}),8000));
+try{raw=parseJSON(await claudeDirect(reviewSystem(l),JSON.stringify({bahan:src,soal:raw}),8000))}catch(e){}
+return normQuiz(raw,plan,b.t,l)}
+async function srvQuiz(b,fmt,n,focus){const r=await api('/api/quiz',{body:{items:sh(b.items).slice(0,80),topic:b.t,fmt,n,focus:focus&&sh(focus).slice(0,80),level:lvl(),passage:await passage(b,focus)}});return r.qs||[]}
+async function pdfRange(blob,lo,hi){const u=await loadLib('pdf');pdfjsLib.GlobalWorkerOptions.workerSrc=u.includes('cdnjs')?'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js':'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+const doc=await pdfjsLib.getDocument({data:await blob.arrayBuffer()}).promise;hi=Math.min(hi,doc.numPages,lo+39);const pp=[];
+for(let p=lo;p<=hi;p++){const pg=await doc.getPage(p);pp.push([p,pdfLines((await pg.getTextContent()).items)])}
+const norm=l=>l.trim().toLowerCase().replace(/\d+/g,'#'),cnt=new Map();pp.forEach(([,t])=>new Set(t.split('\n').map(norm)).forEach(k=>cnt.set(k,(cnt.get(k)||0)+1)));const lim=Math.max(3,pp.length*.25);
+return pp.map(([p,t])=>[p,t.split('\n').filter(l=>l.trim().length>1&&!/\.{4,}/.test(l)&&!(pp.length>=4&&cnt.get(norm(l))>=lim)).join('\n')])}
+async function passage(b,focus){const pg=focus&&focus.length?focus.map(x=>x[2]||0).filter(Boolean):[],lo=pg.length?Math.min(...pg):0,hi=pg.length?Math.max(...pg):0;let parts=[];
+const topic=p=>{const it=b.items.find(x=>x[2]===p&&x[3]);return it?' | '+it[3]:''};
+if(b.mat&&/\.pdf$/i.test(b.file)&&lo&&hi-lo<40){const blob=await idbGet(T.email+'|'+b.mat.id);if(blob)try{parts=(await pdfRange(blob,lo,hi)).map(([p,t])=>`[hal ${p}${topic(p)}]\n${t}`);const im=(b.mat.img||[]).filter(x=>x[2]>=lo&&x[2]<=hi).map(x=>x[1]);if(im.length)parts.push('[teks dari gambar]\n'+im.join('\n'))}catch(e){parts=[]}}
+if(!parts.length){const g=new Map();(focus&&focus.length?focus:b.items).forEach(x=>{const p=x[2]||0;(g.get(p)||g.set(p,[]).get(p)).push((x[4]==='c'?x[1]:x[0]+': '+x[1]))});parts=[...g].sort((a,c)=>a[0]-c[0]).map(([p,a])=>`[hal ${p}${topic(p)}]\n`+a.join('\n'))}
+const cap=Math.max(600,Math.floor(24000/Math.max(1,parts.length)));return parts.map(t=>t.slice(0,cap)).join('\n\n').slice(0,26000)}
+function aiPanel(){const k=aiKey(),m=aiMode(),mdl=(()=>{try{return localStorage.getItem('yb:model')||''}catch(e){return ''}})();
+return `<div class=card><h3>⚙ Pengaturan AI soal</h3><p class=m>Mode sekarang: <b>${m==='server'?'AI lewat server (backend)':m==='direct'?'AI memakai kunci Anda':'Generator lokal (sederhana)'}</b></p>${API&&T.tok?'<p class=m>'+(T.lite?'Mode gratis tersambung (AI Groq). Data belajar tersimpan di perangkat ini, bukan di server.':'Backend tersambung; kunci pribadi tidak diperlukan.')+'</p>':`<p class=m>Tempel API key Anthropic agar soal disusun dan diperiksa AI tanpa server. Kunci hanya disimpan di browser ini dan dikirim langsung ke api.anthropic.com. Biaya ditagihkan ke pemilik kunci; jangan dipakai di komputer bersama.</p><input id=ak type=password placeholder='sk-ant-...' value='${esc(k)}'><input id=am placeholder='Model (opsional, default claude-sonnet-5-5)' value='${esc(mdl)}'><button onclick=saveAI()>Simpan</button> <button class=g onclick=saveAI(1)>Hapus kunci</button>`}</div>`}
+function saveAI(clear){try{if(clear){localStorage.removeItem('yb:key');localStorage.removeItem('yb:model')}else{localStorage.setItem('yb:key',$('#ak').value.trim());localStorage.setItem('yb:model',$('#am').value.trim())}}catch(e){}T.showAI=false;R();toast(clear?'Kunci dihapus':'Tersimpan. Soal berikutnya disusun AI')}
 const hl=(s,w)=>{const k=s.toLowerCase().indexOf(w.toLowerCase());return k<0?esc(s):esc(s.slice(0,k))+'<b>'+esc(s.slice(k,k+w.length))+'</b>'+esc(s.slice(k+w.length))};
 const idb=()=>new Promise((ok,no)=>{const r=indexedDB.open('yb-files',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
 async function idbPut(k,v){try{const d=await idb();await new Promise((ok,no)=>{const t=d.transaction('f','readwrite');t.objectStore('f').put(v,k);t.oncomplete=ok;t.onerror=no})}catch(e){}}
@@ -179,9 +307,9 @@ if(t.replace(/\s/g,'').length<40&&ocr<20){try{await loadLib('ocr');const vp=pg.g
 out.push(t)}
 return out}
 async function addFiles(L){for(const f of L){
-if(API&&T.tok){if(!T.online){toast('Upload ke Drive butuh koneksi internet');continue}
-try{toast('Mengunggah & membaca '+f.name+'… (bisa beberapa menit)');const fd=new FormData(),p=P();fd.append('file',f);fd.append('j',p.j);fd.append('k',p.k);fd.append('m',p.m||'');
-const r=await api('/api/extract',{body:fd});D.mats.push({id:r.id,name:f.name,size:r.size,comp:r.comp,path:r.path,babs:r.babs,pages:r.pages,ai:1,pend:false});save();R();toast('Tersimpan di Drive: '+r.babs.length+' BAB terbaca')}catch(e){toast('Gagal: '+e.message)}continue}
+if(API&&T.tok&&!T.lite){if(!T.online){toast('Upload ke Drive butuh koneksi internet');continue}
+try{toast('Mengunggah & membaca '+f.name+'… (bisa beberapa menit)');const fd=new FormData(),cc=parseCat(upCat());fd.append('file',f);fd.append('j',cc.j);fd.append('k',cc.k);fd.append('m',cc.m||'');
+const r=await api('/api/extract',{body:fd});D.mats.push({id:r.id,name:f.name,size:r.size,comp:r.comp,path:r.path,babs:r.babs,pages:r.pages,ai:1,j:cc.j,k:cc.k,m:cc.m,pend:false});save();R();toast('Tersimpan di Drive: '+r.babs.length+' BAB terbaca')}catch(e){toast('Gagal: '+e.message)}continue}
 const c=await comp(f);let B=[],pgs=0;
 try{if(/\.txt$/i.test(f.name)){const tx=await f.text();B=parse(tx,f.name);if(!B.length){const pp=pageSplit(tx);B=mkBabs(pp,f.name);pgs=pp.length}}
 else if(/\.pdf$/i.test(f.name)){const pp=await pdfText(f);B=mkBabs(pp,f.name);pgs=pp.length}
@@ -189,38 +317,53 @@ else if(/\.docx$/i.test(f.name)){await loadLib('docx');const pp=pageSplit((await
 else if(f.type.startsWith('image/')){await loadLib('ocr');toast('OCR foto '+f.name+' (pertama kali agak lama)…',120000);B=mkBabs([(await Tesseract.recognize(f,'ind')).data.text],f.name);pgs=1}}
 catch(e){toast('Gagal membaca '+f.name+': '+e.message,6000);continue}
 if(!B.length){toast('Tidak ada kalimat definisi yang bisa dibaca dari '+f.name+'. Coba PDF berteks atau foto yang lebih jelas.',7000);continue}
-const mid=Date.now()+Math.random();D.mats.push({id:mid,name:f.name,size:f.size,comp:c,path:pathOf(f.name),babs:B,real:1,pages:pgs||await pdfPages(f),pend:!T.online});if(/\.pdf$/i.test(f.name))await idbPut(T.email+'|'+mid,f);toast('Selesai: '+B.reduce((a,b)=>a+b.items.length,0)+' butir materi terbaca dari '+f.name,5000)}save();R()}
+const mid=Date.now()+Math.random();const cc=parseCat(upCat());D.mats.push({id:mid,name:f.name,size:f.size,comp:c,path:pathOf(f.name,cc),j:cc.j,k:cc.k,m:cc.m,babs:B,real:1,pages:pgs||await pdfPages(f),pend:!T.online});if(/\.pdf$/i.test(f.name))await idbPut(T.email+'|'+mid,f);toast('Selesai: '+B.reduce((a,b)=>a+b.items.length,0)+' butir materi terbaca dari '+f.name,5000)}save();R()}
 function delMat(id){const m=D.mats.find(x=>x.id===id);if(!m||!confirm('Hapus bahan “'+m.name+'”? Materi dan sumber soalnya tidak bisa dipakai lagi (riwayat nilai tetap tersimpan).'))return;
 D.mats=D.mats.filter(x=>x.id!==id);idbDel(T.email+'|'+id);(D.dead=D.dead||[]).push(id);if(m.ai&&m.path)(D.trashQ=D.trashQ||[]).push(m.path);
-T.cfg.bab=0;T.cfg.p1=T.cfg.p2='';save();R();toast('Bahan dihapus'+(m.ai&&API?' (folder di Drive dipindah ke Sampah)':''));trashQ()}
-async function trashQ(){if(!API||!T.tok||!T.online||!D||!(D.trashQ||[]).length)return;
+T.cfg.mat=null;T.cfg.p1=T.cfg.p2='';save();R();toast('Bahan dihapus'+(m.ai&&API?' (folder di Drive dipindah ke Sampah)':''));trashQ()}
+async function trashQ(){if(!API||!T.tok||T.lite||!T.online||!D||!(D.trashQ||[]).length)return;
 for(const p of [...D.trashQ]){try{await api('/api/material/delete',{body:{path:p}});D.trashQ=D.trashQ.filter(x=>x!==p)}catch(e){break}}save()}
-function pasteM(){let B=parse($('#pt').value,'Catatan');if(!B.length)B=mkBabs(pageSplit($('#pt').value),'Catatan');if(!B.length)return toast('Teks belum cukup: tulis kalimat definisi (… adalah …) atau format “istilah: definisi”');const n='Catatan-'+(D.mats.length+1)+'.txt';D.mats.push({id:Date.now(),name:n,size:$('#pt').value.length,comp:Math.round($('#pt').value.length*.7),path:pathOf(n),babs:B,pend:!T.online});save();R()}
+function pasteM(){let B=parse($('#pt').value,'Catatan');if(!B.length)B=mkBabs(pageSplit($('#pt').value),'Catatan');if(!B.length)return toast('Teks belum cukup: tulis kalimat definisi (… adalah …) atau format “istilah: definisi”');const n='Catatan-'+(D.mats.length+1)+'.txt';const cc=parseCat(upCat());D.mats.push({id:Date.now(),name:n,size:$('#pt').value.length,comp:Math.round($('#pt').value.length*.7),path:pathOf(n,cc),j:cc.j,k:cc.k,m:cc.m,babs:B,pend:!T.online});save();R()}
 
-function gen(items,t,fmt,n,focus){const ty=['mc','isian','esai','match','cerita'],pool=sh(focus||items),out=[],mask=(s,w)=>{const k=s.toLowerCase().indexOf(w.toLowerCase());return k<0?s:s.slice(0,k)+'......'+s.slice(k+w.length)};
-for(let i=0;i<n;i++){const it=pool[i%pool.length],a=it[0],d=it[1],c=it[4]==='c',f=fmt==='campuran'?ty[i%5]:fmt,b={type:f,topic:it[3]||t,term:a};
-if(f==='mc'||f==='cerita'){if(c){const ok=x=>x[0].toLowerCase()!==a.toLowerCase()&&!/\s/.test(x[0])&&x[0].length>=5&&(x[0][0]===x[0][0].toLowerCase())===(a[0]===a[0].toLowerCase()),near=[...new Set((focus||items).filter(ok).map(x=>x[0]))],far=[...new Set(items.filter(ok).map(x=>x[0]))],o=sh(near.length>=3?near:near.concat(far.filter(x=>!near.includes(x)))).slice(0,3);out.push({...b,q:(f==='cerita'?'Sinta membaca bahan ajarnya dan menemukan kalimat berikut. Kata apa yang tepat untuk melengkapinya? ':'Lengkapi kalimat berikut: ')+'“'+mask(d,a)+'”',opts:sh([a,...o]),ans:a})}
-else{const dd=items.filter(x=>x[0]!==a&&x[4]!=='c'),o=sh(dd.length>=3?dd:items.filter(x=>x[0]!==a)).map(x=>x[1]).slice(0,3);out.push({...b,q:f==='cerita'?`Dalam kegiatan belajar, Sinta menemukan istilah “${a}”. Penjelasan yang paling tepat adalah…`:`Apa yang dimaksud dengan “${a}”?`,opts:sh([d,...o]),ans:d})}}
-else if(f==='isian')out.push(c?{...b,q:'Isilah titik-titik: “'+mask(d,a)+'”',ans:a}:{...b,q:`Isilah: ...... adalah ${d}.`,ans:a});
-else if(f==='esai')out.push(c?{...b,q:`Jelaskan dengan kata-katamu isi bahan ajar yang berkaitan dengan “${a}”.`,ans:d}:{...b,q:`Jelaskan dengan kata-katamu: ${a}`,ans:d});
-else{const seen=new Set(),ps=sh((()=>{const base=focus||items,dp=base.filter(x=>x[4]!=='c'),p2=dp.length>=3?dp:base.filter(x=>x[1].length<=110);return p2.length>=2?p2:base})()).filter(x=>{const k=x[0].toLowerCase();if(seen.has(k))return false;seen.add(k);return true}).slice(0,4),df=x=>x[4]==='c'?mask(x[1],x[0]):x[1];out.push({...b,q:'Pasangkan istilah dengan artinya',pairs:ps.map(x=>[x[0],df(x)]),defs:sh(ps.map(df)),term:ps[0][0],topic:ps[0][3]||t})}}
+function gen(items,t,fmt,n,focus){const L=typeof lvl==='function'?lvl():{},li=levelInfo(L),plan=typePlan(fmt,n,L),out=[],pool=(a=>[...sh(a.filter(x=>x[4]!=='c')),...sh(a.filter(x=>x[4]==='c'))])(focus||items),
+mask=(s,w)=>{const k=s.toLowerCase().indexOf(w.toLowerCase());return k<0?s:s.slice(0,k)+'......'+s.slice(k+w.length)},
+okT=s=>s.length<=130&&!/jakarta\s*:|\bpress\b|isbn|https?:|penerbit/i.test(s),sameT=(x,y)=>(x[3]||'')===(y[3]||'');
+const buildMatch=()=>{const base=(focus||items).filter(x=>x[4]!=='c'&&x[1].length>=12&&x[1].length<=100&&x[0].split(/\s+/).length<=4&&/^[A-Z0-9]/.test(x[0])&&!/[,;:]$/.test(x[0])&&!/^(?:terjadi|adanya|ada|hal|ini|itu)\b/i.test(x[0])&&!/\b(?:kamu|kita|kalian|tugas|sekarang|berikut|contoh|gambar|tabel)\b/i.test(x[0])&&okT(x[1])),g=new Map();
+base.forEach(x=>{const k=x[3]||'';(g.get(k)||g.set(k,[]).get(k)).push(x)});let grp=[...g.values()].sort((a,b)=>b.length-a.length)[0]||[];if(grp.length<3)grp=base;
+const seen=new Set(),pr=sh(grp).filter(x=>{const k=x[0].toLowerCase();if(seen.has(k))return false;seen.add(k);return true}).slice(0,li.match);if(pr.length<4)return null;
+const ch=new Set(pr.map(x=>x[0].toLowerCase())),used=new Set(pr.map(x=>x[1])),ex=sh(base.filter(x=>!ch.has(x[0].toLowerCase())&&!used.has(x[1]))).slice(0,li.extra).map(x=>x[1]),pairs=pr.map(x=>[x[0],x[1]]);
+return {type:'match',topic:pr[0][3]||t,term:pairs[0][0],q:'Jodohkan istilah di kolom A dengan penjelasan yang tepat di kolom B.',pairs,extra:ex,defs:sh([...pairs.map(x=>x[1]),...ex]),why:'Cocokkan berdasarkan penjelasan di bahan ajar.'}};
+let pi=0;
+for(let i=0;i<plan.length;i++){let f=plan[i];
+if(f==='match'){const m=buildMatch();if(m){out.push(m);continue}f='mc'}
+const it=pool[pi++%pool.length],a=it[0],d=it[1],c=it[4]==='c',b={type:f,topic:it[3]||t,term:a};
+if(f==='mc'||f==='cerita'){let o;
+if(c){const ok=x=>x[0].toLowerCase()!==a.toLowerCase()&&!/\s/.test(x[0])&&x[0].length>=5&&(x[0][0]===x[0][0].toLowerCase())===(a[0]===a[0].toLowerCase())&&Math.abs(x[0].length-a.length)<=4&&!d.toLowerCase().includes(x[0].toLowerCase());
+o=sh([...new Set(items.filter(x=>sameT(x,it)&&ok(x)).map(x=>x[0]))]);
+if(o.length>=2){out.push({...b,q:(f==='cerita'?'Sinta membaca bahan ajarnya dan menemukan kalimat berikut. Kata apa yang tepat untuk melengkapinya? ':'Lengkapi kalimat berikut: ')+'“'+mask(d,a)+'”',opts:sh([a,...o.slice(0,li.nopt-1)]),ans:a,why:`Kalimat lengkap menurut bahan ajar: “${d}”.`});continue}}
+else{const bb=x=>(x[3]||'').split(' · ')[0],base=items.filter(x=>x[0]!==a&&x[4]!=='c'&&okT(x[1])&&Math.abs(x[1].length-d.length)<=Math.max(30,d.length*.6)),tier=[base.filter(x=>sameT(x,it)),base.filter(x=>bb(x)===bb(it)),base],dd=tier.find(z=>z.length>=li.nopt-1)||tier.find(z=>z.length>=2)||[];o=sh(dd).map(x=>x[1]).slice(0,li.nopt-1);
+if(o.length>=2){out.push({...b,q:f==='cerita'?`Dalam kegiatan belajar, Sinta menemukan istilah “${a}”. Penjelasan yang paling tepat adalah…`:`Apa yang dimaksud dengan “${a}”?`,opts:sh([d,...o]),ans:d,why:`Menurut bahan ajar, ${a} adalah ${d}.`});continue}}
+f='isian';b.type='isian'}
+if(f==='isian')out.push(c?{...b,q:'Isilah titik-titik: “'+mask(d,a)+'”',ans:a,alt:[],why:`Kalimat lengkap: “${d}”.`}:{...b,q:`Isilah: ...... adalah ${d}.`,ans:a,alt:[],why:`Menurut bahan ajar, ${a} adalah ${d}.`});
+else out.push(c?{...b,q:`Jelaskan dengan kata-katamu isi bahan ajar yang berkaitan dengan “${a}”.`,ans:d,why:`Poin penting: ${d}.`}:{...b,q:`Jelaskan dengan kata-katamu: ${a}`,ans:d,why:`Poin penting: ${d}.`})}
 return out}
 const ov=(a,b)=>{const w=x=>x.toLowerCase().match(/\w{4,}/g)||[],A=new Set(w(a)),B=w(b);return B.length?Math.min(1,B.filter(x=>A.has(x)).length/(B.length*.5)):0};
 function grade(s,on){let sc=0,n=0,pend=0;const wr=[];
 s.qs.forEach((q,i)=>{const a=s.ans[i];let v;
 if(q.type==='esai'){if(!on){pend++;return}v=s.es&&s.es[i]!=null?s.es[i]:ov(a||'',q.ans)}
 else if(q.type==='match')v=q.pairs.filter((p,j)=>a&&a[j]===p[1]).length/q.pairs.length;
-else if(q.type==='isian')v=(a||'').trim().toLowerCase()===q.ans.toLowerCase()?1:0;
+else if(q.type==='isian')v=[q.ans,...(q.alt||[])].some(z=>String(z).trim().toLowerCase()===(a||'').trim().toLowerCase())?1:0;
 else v=a===q.ans?1:0;
 n++;sc+=v;if(v<.6)wr.push({topic:q.topic,type:q.type,term:q.term})});
 return {score:n?Math.round(sc/n*100):0,wrong:wr,pend}}
 
 function tick(sec,done){clearInterval(T.tm);T.left=sec;T.tm=setInterval(()=>{T.left--;const e=$('#tm');if(e)e.textContent=mmss(T.left);if(T.left<=0){clearInterval(T.tm);done()}},1000)}
-async function startRead(){if(T.busy)return;const b0=babs()[T.cfg.bab];if(!b0||bad(b0))return;T.busy=1;try{await prep(b0)}finally{T.busy=0}const b=babs()[T.cfg.bab],f=sel(b);if(f&&!f.length)return toast('Tidak ada materi pada rentang halaman itu');T.phase='read';tick(T.cfg.lm*60,toQuiz);R()}
-async function toQuiz(){if(T.busy)return;const b0=babs()[T.cfg.bab];if(!b0||bad(b0))return;T.busy=1;try{await prep(b0)}finally{T.busy=0}const b=babs()[T.cfg.bab],f=sel(b);if(f&&!f.length)return toast('Tidak ada materi pada rentang halaman itu');startQuiz(b,T.cfg.fmt,T.cfg.n,f)}
-async function startQuiz(b,fmt,n,focus){let qs=[];
-if(API&&T.tok&&T.online){toast('AI sedang menyusun soal…');try{qs=(await api('/api/quiz',{body:{items:sh(b.items).slice(0,80),topic:b.t,fmt,n,focus:focus&&sh(focus).slice(0,80),level:lvl()}})).qs||[]}catch(e){toast('AI tidak tersedia, memakai generator lokal')}}
-if(qs.length<n)qs=qs.concat(gen(b.items,b.t,fmt,n-qs.length,focus));
+async function startRead(){if(T.busy)return;const b0=curB();if(!b0||bad(b0))return;T.busy=1;try{await prep(b0)}finally{T.busy=0}const b=curB(),f=sel(b);if(f&&!f.length)return toast('Tidak ada materi pada rentang halaman itu');T.phase='read';tick(T.cfg.lm*60,toQuiz);R()}
+async function toQuiz(){if(T.busy)return;const b0=curB();if(!b0||bad(b0))return;T.busy=1;try{await prep(b0)}finally{T.busy=0}const b=curB(),f=sel(b);if(f&&!f.length)return toast('Tidak ada materi pada rentang halaman itu');startQuiz(b,T.cfg.fmt,T.cfg.n,f)}
+async function startQuiz(b,fmt,n,focus){let qs=[];const mode=aiMode();
+if(mode!=='local'&&T.online){toast('AI sedang menyusun dan memeriksa soal… (20–60 detik)',90000);try{qs=mode==='server'?await srvQuiz(b,fmt,n,focus):await aiQuiz(b,fmt,n,focus);toast('Soal siap: '+qs.length+' soal disusun AI',2500)}catch(e){toast('AI gagal ('+e.message+'); memakai generator lokal',7000)}}
+else if(mode!=='local')toast('Offline: memakai generator lokal',3000);
+if(!qs.length)qs=gen(b.items,b.t,fmt,n,focus);
 T.q={bab:b.t,fmt,qs,ans:[],left:T.cfg.qm*60};D.draft=T.q;save();T.phase='quiz';T.tab='learn';tick(T.cfg.qm*60,fin);R()}
 function cancelQ(){const q=T.q,n=q?q.ans.filter(x=>x!=null&&x!=='').length:0,quiz=T.phase==='quiz';
 if(!confirm(quiz?'Batalkan latihan ini?'+(n?` ${n} jawaban yang sudah diisi akan dibuang dan tidak dicatat di riwayat.`:''):'Batalkan sesi belajar ini?'))return;
@@ -228,25 +371,26 @@ clearInterval(T.tm);T.phase='idle';T.q=null;D.draft=null;save();R();toast('Dibat
 function resume(){T.q=D.draft;T.phase='quiz';tick(T.q.left||T.cfg.qm*60,fin);R()}
 function A(i,v,raw){const q=T.q;q.ans[i]=raw?v:q.qs[i].opts[v];q.left=T.left;D.draft=q;save()}
 function M(i,j,k){const q=T.q;q.ans[i]=q.ans[i]||{};q.ans[i][j]=k===''?undefined:q.qs[i].defs[k];q.left=T.left;D.draft=q;save()}
-async function fin(){clearInterval(T.tm);if(API&&T.tok&&T.online)await essays(T.q);const g=grade(T.q,T.online),s={id:Date.now(),es:T.q.es,at:new Date().toLocaleString('id-ID'),bab:T.q.bab,fmt:T.q.fmt,...g,qs:T.q.qs,ans:T.q.ans};
+async function fin(){clearInterval(T.tm);if(aiMode()!=='local'&&T.online)await essays(T.q);const g=grade(T.q,T.online),s={id:Date.now(),es:T.q.es,at:new Date().toLocaleString('id-ID'),bab:T.q.bab,fmt:T.q.fmt,...g,qs:T.q.qs,ans:T.q.ans};
 (D.hist[T.cur]=D.hist[T.cur]||[]).push(s);D.draft=null;save();T.res=s;T.phase='res';R()}
-async function sync(){let c=0;for(const s of Object.values(D.hist).flat().filter(s=>s.pend)){if(API&&T.tok)await essays(s);Object.assign(s,grade(s,true));c++}
+async function sync(){let c=0;for(const s of Object.values(D.hist).flat().filter(s=>s.pend)){if(aiMode()!=='local')await essays(s);Object.assign(s,grade(s,true));c++}
 D.mats.forEach(f=>f.pend=false);save();await push();T.done=true;R();toast(`Sinkron selesai: ${c} sesi dinilai${API&&T.tok?', data tersinkron ke Google Drive':''}`)}
 function weakQuiz(){const e={},y={};H().forEach(s=>s.wrong.forEach(w=>{e[w.topic]=(e[w.topic]||0)+1;y[w.type]=(y[w.type]||0)+1}));
 const top=o=>Object.keys(o).sort((a,b)=>o[b]-o[a])[0],t=top(e);if(!t)return toast('Belum ada kesalahan tercatat — kerjakan latihan dulu');
 const b=babs().find(x=>x.items.some(it=>(it[3]||x.t)===t));if(!b)return toast('Bahan untuk topik ini tidak ditemukan (mungkin sudah dihapus)');const terms=new Set();H().forEach(s=>s.wrong.forEach(w=>{if(w.topic===t)terms.add(w.term)}));
 const inT=b.items.filter(x=>(x[3]||b.t)===t),foc=inT.filter(x=>terms.has(x[0]));T.done=false;startQuiz(b,top(y),5,foc.length?foc:inT)}
 
-function learnView(){const bs=babs(),p=P(),c=T.cfg,tone={kid1:'Hebat! Ayo baca pelan-pelan ya 🌟',kid2:'Siap menjelajah materi? 🚀',mid:'Pelajari poin-poin berikut.',senior:'Fokus pada konsep inti.'}[theme(p)];
-if(T.phase==='read'){const b=bs[c.bab];return `<div class=card><div class=row><b>${esc(b.t)}</b><span class=tm>⏱ <span id=tm>${mmss(T.left)}</span></span><button class=s onclick=cancelQ()>✖ Batalkan</button></div><p class=m>${tone}</p>${T.cfg.p1||T.cfg.p2?`<p class=m>Halaman ${T.cfg.p1||'awal'} s.d. ${T.cfg.p2||'akhir'}${b.sim?' (OCR per halaman masih simulasi: materi contoh dipakai untuk rentang ini)':''}</p>`:''}<ul>${(sel(b)||b.items).map(i=>`<li>${i[4]==='c'?hl(i[1],i[0]):`<b>${esc(i[0])}</b>: ${esc(i[1])}`}${b.sim?'':` <span class=m>(hal. ${pg(i,b.items.indexOf(i))})</span>`}</li>`).join('')}</ul><button onclick="clearInterval(T.tm);toQuiz()">Lanjut ke soal ▶</button> <button class=g onclick=cancelQ()>Batalkan</button></div>`}
+function learnView(){const list=fixCfg(),bs=babs(),p=P(),c=T.cfg,tone={kid1:'Hebat! Ayo baca pelan-pelan ya 🌟',kid2:'Siap menjelajah materi? 🚀',mid:'Pelajari poin-poin berikut.',senior:'Fokus pada konsep inti.'}[theme(p)];
+if(T.phase==='read'){const b=curB();return `<div class=card><div class=row><b>${esc(b.t)}</b><span class=tm>⏱ <span id=tm>${mmss(T.left)}</span></span><button class=s onclick=cancelQ()>✖ Batalkan</button></div><p class=m>${tone}</p>${T.cfg.p1||T.cfg.p2?`<p class=m>Halaman ${T.cfg.p1||'awal'} s.d. ${T.cfg.p2||'akhir'}${b.sim?' (OCR per halaman masih simulasi: materi contoh dipakai untuk rentang ini)':''}</p>`:''}<ul>${(sel(b)||b.items).map(i=>`<li>${i[4]==='c'?hl(i[1],i[0]):`<b>${esc(i[0])}</b>: ${esc(i[1])}`}${b.sim?'':` <span class=m>(hal. ${pg(i,b.items.indexOf(i))})</span>`}</li>`).join('')}</ul><button onclick="clearInterval(T.tm);toQuiz()">Lanjut ke soal ▶</button> <button class=g onclick=cancelQ()>Batalkan</button></div>`}
 if(T.phase==='quiz'){const q=T.q;return `<div class=card><div class=row><b>${esc(q.bab)}</b><span class=tm>⏱ <span id=tm>${mmss(T.left)}</span></span><button class=s onclick=cancelQ()>✖ Batalkan</button></div><p class=m>Jawaban tersimpan otomatis, juga saat offline.</p></div>`+q.qs.map((x,i)=>`<div class=card><p><b>${i+1}.</b> ${esc(x.q)}</p>`+(x.opts?x.opts.map((o,j)=>`<label class=o><input type=radio name=q${i} ${q.ans[i]===o?'checked':''} onchange="A(${i},${j})"> ${esc(o)}</label>`).join(''):x.pairs?x.pairs.map((p,j)=>`<div class=row><span>${esc(p[0])}</span><select onchange="M(${i},${j},this.value)"><option value="">pilih…</option>${x.defs.map((d,k)=>`<option value=${k} ${(q.ans[i]||{})[j]===d?'selected':''}>${esc(d)}</option>`).join('')}</select></div>`).join(''):x.type==='esai'?`<textarea rows=3 oninput="A(${i},this.value,1)">${esc(q.ans[i]||'')}</textarea>`:`<input value="${esc(q.ans[i]||'')}" oninput="A(${i},this.value,1)">`)+`</div>`).join('')+`<button onclick=fin()>Kumpulkan ✔</button> <button class=g onclick=cancelQ()>Batalkan latihan</button>`}
-if(T.phase==='res'){const s=T.res;return `<div class=card><div class=big>${s.score}</div><p>${esc(s.bab)} · ${FM[s.fmt]}</p>${s.pend?`<p class=ban>${s.pend} soal esai menunggu penilaian AI saat online.</p>`:''}<button class=g onclick="ex('json')">JSON</button> <button class=g onclick="ex('csv')">CSV</button> <button class=g onclick="try{print()}catch(e){}">Cetak/PDF</button> <button onclick="T.phase='idle';R()">Latihan baru</button>${T.out?`<textarea rows=6 readonly>${esc(T.out)}</textarea>`:''}</div><div class=card><h3>Pembahasan</h3>${s.qs.map((q,i)=>`<p><b>${i+1}.</b> ${esc(q.q)}<br><span class=m>Kunci: ${q.pairs?q.pairs.map(p=>esc(p[0])+' = '+esc(p[1])).join('; '):esc(q.ans)}</span></p>`).join('')}</div>`}
-return `<div class=card><h3>Atur sesi belajar</h3>${bs.length?`<label>Bahan ajar<select onchange="T.cfg.bab=+this.value;T.cfg.p1=T.cfg.p2='';R()">${bs.map((b,i)=>`<option value=${i} ${i===c.bab?'selected':''}>${esc(b.file)}</option>`).join('')}</select></label>
-<div class=row><label>Dari halaman (opsional)<input type=number min=1 placeholder="semua" value="${c.p1}" oninput="T.cfg.p1=this.value"></label><label>Sampai halaman (opsional)<input type=number min=1 placeholder="semua" value="${c.p2}" oninput="T.cfg.p2=this.value"></label></div><p class=m>Rentang halaman: ${(()=>{const b=bs[c.bab];if(!b)return '';const mx=b.pages||Math.max(1,...b.items.map((it,i)=>pg(it,i)));return b.sim?(b.pages?'1–'+b.pages+' (dari file)':'tidak terdeteksi, rentang bebas'):'1–'+mx})()}. Kosongkan untuk memakai seluruh bahan ajar.</p>
+if(T.phase==='res'){const s=T.res;return `<div class=card><div class=big>${s.score}</div><p>${esc(s.bab)} · ${FM[s.fmt]}</p>${s.pend?`<p class=ban>${s.pend} soal esai menunggu penilaian AI saat online.</p>`:''}<button class=g onclick="ex('json')">JSON</button> <button class=g onclick="ex('csv')">CSV</button> <button class=g onclick="try{print()}catch(e){}">Cetak/PDF</button> <button onclick="T.phase='idle';R()">Latihan baru</button>${T.out?`<textarea rows=6 readonly>${esc(T.out)}</textarea>`:''}</div><div class=card><h3>Pembahasan</h3>${s.qs.map((q,i)=>`<p><b>${i+1}.</b> ${esc(q.q)}<br><span class=m>Kunci: ${q.pairs?q.pairs.map(p=>esc(p[0])+' = '+esc(p[1])).join('; '):esc(q.ans)}</span>${q.why?`<br><span class=m>💡 ${esc(q.why)}</span>`:''}</p>`).join('')}</div>`}
+return `<div class=card><h3>Atur sesi belajar</h3>${bs.length?`<label>Jenjang dan kelas<select onchange="T.cfg.cat=this.value;T.cfg.p1=T.cfg.p2='';R()"><option value=all ${c.cat==='all'?'selected':''}>Semua bahan</option>${catList().map(([k,l])=>`<option value="${k}" ${c.cat===k?'selected':''}>${esc(l)}</option>`).join('')}</select></label>
+<label>Bahan ajar<select onchange="T.cfg.mat=this.value;T.cfg.p1=T.cfg.p2='';R()">${list.map(b=>`<option value="${esc(String(b.id))}" ${String(b.id)===String(c.mat)?'selected':''}>${esc(b.file)}</option>`).join('')}</select></label>
+<div class=row><label>Dari halaman (opsional)<input type=number min=1 placeholder="semua" value="${c.p1}" oninput="T.cfg.p1=this.value"></label><label>Sampai halaman (opsional)<input type=number min=1 placeholder="semua" value="${c.p2}" oninput="T.cfg.p2=this.value"></label></div><p class=m>Rentang halaman: ${(()=>{const b=curB();if(!b)return '';const mx=b.pages||Math.max(1,...b.items.map((it,i)=>pg(it,i)));return b.sim?(b.pages?'1–'+b.pages+' (dari file)':'tidak terdeteksi, rentang bebas'):'1–'+mx})()}. Kosongkan untuk memakai seluruh bahan ajar.</p>
 <label class=o><input type=checkbox ${c.ocr?'checked':''} onchange="T.cfg.ocr=this.checked"> Ikut baca teks di dalam gambar (OCR) pada halaman terpilih</label>
 <div class=row><label>Menit materi<input type=number min=1 value=${c.lm} oninput="T.cfg.lm=+this.value||10"></label><label>Menit soal<input type=number min=1 value=${c.qm} oninput="T.cfg.qm=+this.value||10"></label><label>Jumlah soal<input type=number min=1 max=20 value=${c.n} oninput="T.cfg.n=+this.value||5"></label></div>
 <label>Format soal<select onchange="T.cfg.fmt=this.value">${Object.entries(FM).map(([k,v])=>`<option value=${k} ${c.fmt===k?'selected':''}>${v}</option>`).join('')}</select></label>
-<button onclick=startRead()>Mulai belajar materi</button> <button class=g onclick=toQuiz()>Langsung latihan</button> ${D.draft?`<button class=g onclick=resume()>Lanjutkan sesi tersimpan</button>`:''}`:'<p class=m>Unggah materi dulu.</p>'}</div>`}
+<p class=m>${aiMode()==='local'?'⚠ Soal dibuat generator lokal (sederhana). Untuk soal berkualitas ujian, aktifkan AI lewat tombol ⚙ AI di atas.':'✨ Soal disusun dan diperiksa AI ('+(aiMode()==='server'?'lewat server':'memakai kunci Anda')+'), sekitar 20–60 detik.'}</p><button onclick=startRead()>Mulai belajar materi</button> <button class=g onclick=toQuiz()>Langsung latihan</button> ${D.draft?`<button class=g onclick=resume()>Lanjutkan sesi tersimpan</button>`:''}`:'<p class=m>Unggah materi dulu.</p>'}</div>`}
 function ex(k){const s=T.res,t=k==='json'?JSON.stringify({profil:P().n,bab:s.bab,skor:s.score,waktu:s.at,soal:s.qs.map((q,i)=>({jenis:q.type,tanya:q.q,jawab:s.ans[i]??null,kunci:q.ans||q.pairs}))},null,1):['no,jenis,topik,jawaban'].concat(s.qs.map((q,i)=>[i+1,q.type,q.topic,JSON.stringify(s.ans[i]??'')].map(x=>`"${String(x).replace(/"/g,'""')}"`).join(','))).join('\n');
 T.out=t;try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t]));a.download='hasil.'+k;a.click()}catch(e){}R();toast('Data siap; salin dari kotak jika unduhan tidak berjalan')}
 
@@ -260,6 +404,6 @@ return `<div class=card><h3>Tren nilai</h3><svg viewBox="0 0 300 115" style="wid
 <p>${n} sesi · rata-rata <b>${avg}</b> · ${n<2?'butuh minimal 2 sesi untuk melihat tren':d>0?`📈 naik ${d} poin`:d<0?`📉 turun ${-d} poin`:'stabil'}</p></div>
 <div class=card><h3>BAB / topik yang sering salah</h3>${so(e).map(([k,v])=>`<div class=row><span style="flex:1">${esc(k)}</span><div class=bar style="width:${v/mx*50}%"></div><b>${v}×</b></div>`).join('')||'<p class=m>Tidak ada kesalahan 🎉</p>'}<h3>Tipe soal yang sering salah</h3>${bars(y)}</div>
 <div class=card><h3>Rekomendasi</h3><p>${wt?`Ulangi <b>${esc(wt[0])}</b>${wy?`, terutama soal tipe ${esc(FM[wy[0]]||wy[0])}`:''}. Baca ringkasan materi lagi lalu kerjakan set latihan fokus.`:'Pertahankan! Coba format soal lain atau BAB berikutnya.'}</p><button onclick=weakQuiz()>Susun latihan dari kelemahan</button></div>`}
-(function(){try{const sv=JSON.parse(localStorage.getItem('yb:sess')||'null');if(API&&sv&&sv.tok){T.email=sv.email;T.tok=sv.tok;loadD()}}catch(e){}})();
+(function(){try{const sv=JSON.parse(localStorage.getItem('yb:sess')||'null');if(API&&sv&&sv.tok){T.email=sv.email;T.tok=sv.tok;T.lite=!!sv.lite;loadD()}}catch(e){}})();
 R();if(D&&T.tok)push();
 </script><script>if('serviceWorker' in navigator&&/^https?:/.test(location.protocol))addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))</script></body></html>
