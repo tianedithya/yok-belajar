@@ -40,14 +40,14 @@ function loadD(){try{D=JSON.parse(localStorage.getItem(key())||'')}catch(e){D=nu
 function toast(m,ms){const e=$('#toast');e.textContent=m;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,ms||3800)}
 const P=()=>D&&D.profiles.find(p=>p.id===T.cur);
 const theme=p=>!p?'mid':p.j===0?(p.k<=3?'kid1':'kid2'):p.j===1?'mid':'senior';
-const babs=()=>D.mats.map(f=>({t:f.name.replace(/\.\w+$/,''),file:f.name,id:f.id,mat:f,cat:f.j==null?'-':catKey(f.j,f.k,f.m),catLabel:catLabel(f.j,f.k,f.m),sim:!f.ai&&!f.real&&!/\.txt$/i.test(f.name),pages:f.pages||0,items:[...f.babs.flatMap(b=>b.items.map(it=>it[3]?it:[it[0],it[1],it[2],b.t,it[4]])),...(f.img||[])]}));
+const babs=()=>D.mats.map(f=>({t:f.name.replace(/\.\w+$/,''),file:f.name,id:f.id,mat:f,cat:f.j==null?'-':catKey(f.j,f.k,f.m),catLabel:catLabel(f.j,f.k,f.m),sim:!f.ai&&!f.real&&!/\.txt$/i.test(f.name),pages:f.pages||0,items:[...f.babs.flatMap(b=>b.items.map(it=>it[3]?it:[it[0],it[1],it[2],b.t,it[4]])),...(f.img||[])].filter(it=>!it[4]||goodItem(it))}));
 const H=()=>D.hist[T.cur]||[];
 const pg=(it,i)=>it[2]||Math.floor(i/2)+1;
 function bad(b){const mx=b.pages,a=+T.cfg.p1||0,z=+T.cfg.p2||0;if(mx&&(a>mx||z>mx)){toast('File ini hanya memiliki '+mx+' halaman');return 1}if(a&&z&&a>z){toast('Halaman awal harus lebih kecil dari halaman akhir');return 1}}
 function sel(b){if(!(T.cfg.p1||T.cfg.p2))return null;if(b.sim)return b.items;const lo=+T.cfg.p1||1,hi=+T.cfg.p2||1e9;return b.items.filter((it,i)=>pg(it,i)>=lo&&pg(it,i)<=hi)}
 const pendN=()=>Object.values(D.hist).flat().filter(s=>s.pend).length+D.mats.filter(f=>f.pend).length;
 
-const VER='2026-12-07',API=(window.YB_API||'').replace(/\/$/,''),lvl=()=>{const p=P();return p?{j:p.j,k:p.k,m:p.m}:{}};
+const VER='2026-12-08c',API=(window.YB_API||'').replace(/\/$/,''),lvl=()=>{const p=P();return p?{j:p.j,k:p.k,m:p.m}:{}};
 async function api(path,o={}){const fd=o.body instanceof FormData,h=fd?{}:{'Content-Type':'application/json'};if(T.tok)h.Authorization='Bearer '+T.tok;
 const r=await fetch(API+path,{method:'POST',headers:h,body:fd?o.body:JSON.stringify(o.body||{})});
 if(r.status===401&&T.tok){logout();toast('Sesi berakhir, silakan masuk lagi')}
@@ -131,6 +131,24 @@ const STOP=new Set(['adalah','merupakan','tersebut','dengan','untuk','sebagai','
 const IMPR=/^(?:bacalah|salinlah|lakukan(?:lah)?|amati(?:lah)?|buat(?:lah)?|tuliskan|tulislah|diskusikan(?:lah)?|carilah|cari|jawablah|jawab|isilah|isi|perhatikan(?:lah)?|ayo|coba(?:lah)?|kerjakan|siapkan|tentukan|gambarlah|tanyakan|bandingkan|kumpulkan|presentasikan|catatlah|catat|gunakan|pilihlah|renungkan|apakah|bagaimana|mengapa|siapa|apa|kapan|di mana|ke mana|menurutmu|masih ingatkah|ya,|hati-hati)\b/i;
 const SKIP=/buku tugas|buku catatan|gurumu|kelompok|temanmu|teman sekelas|halaman \d+|gambar (?:di atas|berikut|tersebut)|tabel (?:berikut|di atas)|kolom|mari kita|kegiatan berikut|amati|catat|rasakan|ambil |keluarkan|jakarta\s*:|bandung\s*:|yogyakarta\s*:|surabaya\s*:|\bpress\b|penerbit|isbn|https?:|www\.|diakses|kemendikbud|kemdikbud|et al|\bvol\./i;
 const FW=/\b(?:yang|dan|untuk|dengan|dari|pada|dalam|adalah|akan|dapat|karena|atau|sebagai|sehingga|agar|oleh|juga|tidak)\b/i,CAPR=x=>{const w=x.split(/\s+/);return w.slice(1).filter(y=>/^[A-Z]/.test(y)).length/w.length>.3};
+const DEP=/^(?:selain itu|di [a-zà-ÿ]+ (?:ini|itu)|pada (?:proses|tahap|bagian) (?:ini|itu)|hal (?:ini|itu|tersebut)|ini|itu|mereka|ia|dia|namun|tetapi|sementara itu|oleh karena itu|dengan demikian|akibatnya|kita juga|juga|sampai|hingga|akhirnya|sehingga|agar|supaya|sumber dari|organ yang|bagian yang|jadi|dalam hal ini|kemudian|lalu|selanjutnya|setelah itu|sesudah itu|sebelum itu|contohnya|misalnya|ibaratnya|yaitu|bahkan|sedangkan|serta|dan|atau|karena itu|sebab itu|pertama|kedua|ketiga|keempat|kelima|terakhir)\b/i,
+VERBS=/^(?:me|mem|men|meng|meny|ber|ter|di)[a-zà-ÿ]{4,}\b/i,
+OKV=/^(?:menurut|berbagai|bermacam|beragam|terdapat|beberapa|berapa|bersama|meskipun|mekanisme|metode|membran|terumbu|berbeda|bertepatan)\b/i,
+STEP=/^(?:ambil|aduk|campur|tuang|hitung|ukur|timbang|potong|rebus|goreng|cuci|letakkan|tekan|pegang|gosok|tempel|gunting|lipat|warnai|jawab|jawablah|tulis|tulislah|bacalah|lihat|cari|carilah|pilih|pilihlah|sebut|jelaskan|ceritakan|berikan|bandingkan|simpulkan|masukkan|tambahkan|siapkan|gunakan|catat|diskusikan|diskusikanlah|amati|amatilah|perhatikan|perhatikanlah|lakukan|lakukanlah|kerjakan|kerjakanlah|isilah|isi|coba|ayo|yuk|mari)\b/i,
+TASK=/pertanyaan berikut|jawab(?:lah)? pertanyaan|\bbuat(?:lah)?\b|membuat (?:rangkuman|simpulan|laporan)|langkah(?:-langkah)? berikut|berkelompok|bersama (?:teman|kelompok)|alat dan bahan|petunjuk|tuliskan|catat(?:lah)?|presentasikan|tebalkan|beri(?:lah)? (?:warna|tanda|nama)|\b(?:kalian|kamu|anda)\b|\b[a-zà-ÿ]{3,}mu\b/i,
+PROPER=/^(?:Hari|Pulau|Gunung|Sungai|Candi|Kerajaan|Kota|Provinsi|Perang|Bank|Museum|Kitab|Presiden|Menteri|Raja|Majapahit|Ki|Bung|Dr|Ir|Raden|Sultan|Pangeran|Jenderal|Kapten|Letnan|Kyai|Haji|Tuanku|Teuku|Cut|Sri|Sunan|Ratu|Putri|Dewi|Dewa|Ibu|Bapak|Jawa|Sumatra|Kalimantan|Sulawesi|Papua|Bali|Nusa|Maluku|Indonesia|Aceh|Jakarta|Bandung|Surabaya|Yogyakarta)\b/,DANGLE=/\b(?:yang|dan|atau|untuk|dengan|dari|pada|di|ke|serta|karena|sehingga|agar|bahwa|sebagai|oleh|dalam|adalah|merupakan|yaitu)$/i;
+function goodSent(x,short){x=String(x).trim();const w=x.split(/\s+/);if(!short&&(w.length<7||x.length<35))return false;
+if(DEP.test(x)||STEP.test(x)||TASK.test(x)||/\btersebut\b/i.test(x))return false;   // 'tersebut' = merujuk kalimat sebelumnya
+if(/^[A-Z][a-zà-ÿ]{3,}kan\b/.test(x)&&!/^(?:Ikan|Pekan|Rekan)\b/.test(x))return false;
+if(VERBS.test(x)&&!OKV.test(x))return false;
+if(/^[A-Z][a-zà-ÿ]+ [A-Z][a-zà-ÿ]+\b/.test(x)&&!PROPER.test(x))return false;           // judul bagian yang menempel pada kalimat
+if(/\b([a-zà-ÿ]{4,})\1\b/i.test(x)||DANGLE.test(x.replace(/[.!"”)]+$/,'')))return false;   // kata ulang tanpa tanda hubung / kalimat menggantung
+if((x.match(/\(/g)||[]).length!==(x.match(/\)/g)||[]).length)return false;
+if(/\.{3,}|…/.test(x))return false;return true}
+const goodItem=it=>it[4]==='c'?goodSent(it[1]):goodSent(it[0]+' '+it[1],true);
+function readList(b){const arr=(sel(b)||b.items).slice().sort((x,y)=>(x[2]||0)-(y[2]||0));if(!arr.length)return '<p class=m>Tidak ada ringkasan yang layak pada rentang ini.</p>';
+let last=null,h='';arr.forEach(i=>{const tp=i[3]||b.t;if(tp!==last){h+=(last!==null?'</ul>':'')+`<h4 style='margin:14px 0 4px'>${esc(tp)}</h4><ul>`;last=tp}
+h+=`<li>${i[4]==='c'?hl(i[1],i[0]):`<b>${esc(i[0])}</b>: ${esc(i[1])}`}${b.sim?'':` <span class=m>(hal. ${i[2]||pg(i,b.items.indexOf(i))})</span>`}</li>`});return h+'</ul>'}
 function pageSplit(t,per=3000){const P=t.split(/\n\s*\n/),o=[];let c='';for(const p of P){if(c.length+p.length>per&&c){o.push(c);c=''}c+=p+'\n\n'}if(c.trim())o.push(c);return o.length?o:[t]}
 function paras(text){const L=text.split(/\r?\n/).map(x=>x.trim()),o=[];let a='';for(const l of L){if(!l){if(a)o.push(a);a='';continue}if(a&&/[.!?:;]$/.test(a)){o.push(a);a=l}else a=a?(a.endsWith('-')?a.slice(0,-1)+l:a+' '+l):l}if(a)o.push(a);return o}
 function mkBabs(pages,name,min=2,off=0){
@@ -149,8 +167,8 @@ if((m=s.match(HS))&&!/[.!?,]$/.test(s)){sub=`${m[1]}. ${m[2]}`;continue}
 keep.push(s)}
 const topic=bab?(sub?`${bab} · ${sub}`:bab):base,cand=[];
 for(const para of paras(keep.join('\n'))){
-const c=para.match(/^([^:]{3,50}):\s+(.{12,})$/);if(c&&!/^(bab|halaman|hal)\b/i.test(c[1])){cand.push([c[1],c[2],pi+1+off,topic,'d']);continue}
-for(const s of para.split(/(?<=[.!?])\s+(?=[A-Z0-9“"])/)){const x=s.trim();if(x.length<40||x.length>230||!/\.$/.test(x)||/\s\d+\.$/.test(x)||(x.match(/\d+/g)||[]).length>2||!FW.test(x)||CAPR(x)||/[?]/.test(x)||IMPR.test(x)||SKIP.test(x)||x.split(/\s+/).length<7||/!|^(?:yuk|ya|ayo)\b|kamu akan|tujuan pembelajaran|pada bab ini/i.test(x)||!/^[A-Z“"]/.test(x))continue;
+const c=para.match(/^([^:]{3,50}):\s+(.{12,})$/);if(c&&/^[A-Z]/.test(c[1])&&!/^(bab|halaman|hal)\b/i.test(c[1])){cand.push([c[1],c[2],pi+1+off,topic,'d']);continue}
+for(const s of para.split(/(?<=[.!?])\s+(?=[A-Z0-9“"])/)){const x=s.trim();if(x.length<40||x.length>230||!/\.$/.test(x)||/\s\d+\.$/.test(x)||(x.match(/\d+/g)||[]).length>2||!FW.test(x)||CAPR(x)||/[?]/.test(x)||IMPR.test(x)||SKIP.test(x)||x.split(/\s+/).length<7||/!|^(?:yuk|ya|ayo)\b|kamu akan|tujuan pembelajaran|pada bab ini/i.test(x)||!/^[A-Z“"]/.test(x)||!goodSent(x))continue;
 let q=x.match(/^(.{2,70}?)\s+(?:adalah|merupakan|ialah|yaitu)\s+(.{12,})$/i);if(q&&!/^(ini|itu|hal|ia|dia|ada)\b/i.test(q[1])){cand.push([q[1],q[2],pi+1+off,topic,'d']);continue}
 q=x.match(/^(.{12,}?)\s+(?:disebut|dinamakan|dikenal sebagai|dikenal dengan)\s+(.{3,60}?)[.!?]?$/i);if(q){cand.push([q[2].split(/\s+(?:dan|yang|karena|sehingga|serta|lalu)\s+|[,;]/)[0],q[1],pi+1+off,topic,'d']);continue}
 cand.push([null,x.replace(/[.\s]+$/,''),pi+1+off,topic,'c'])}}
@@ -180,10 +198,14 @@ function levelInfo(l = {}) {
     style: `bahasa akademik ringkas; stimulus berupa kasus, data, atau situasi${jur}` };
 }
 
-const typePlan = (fmt, n, l) => {
+const typePlan = (fmt, n, l, o = {}) => {
   if (fmt === 'match') return Array(Math.min(3, Math.max(1, Math.ceil(n / levelInfo(l).match)))).fill('match');
   let m = 0;
-  return Array.from({ length: n }, (_, i) => { let t = TYPES.includes(fmt) ? fmt : TYPES[i % 5]; if (t === 'match' && m++ >= 1) t = 'mc'; return t; });
+  return Array.from({ length: n }, (_, i) => {
+    let t = TYPES.includes(fmt) ? fmt : TYPES[((o.offset || 0) + i) % 5];
+    if (t === 'match' && (o.noMatch || m++ >= 1)) t = 'mc';
+    return t;
+  });
 };
 
 function parseJSON(t) {
@@ -199,6 +221,7 @@ function quizSystem(l = {}) {
 Gaya bahasa: ${li.style}. Level kognitif: ${li.bloom}. Nada pembahasan: ${li.tone}.
 
 SUMBER: gunakan HANYA isi "bahan" yang diberikan sebagai dasar kunci jawaban. Abaikan bagian yang bukan materi (daftar pustaka, penerbit, nomor halaman, instruksi kegiatan, label gambar, percakapan balon, ucapan).
+Jika ada "hindari_soal", jangan membuat soal yang sama atau sangat mirip dengan daftar itu; pilih konsep lain. Jika ada "prioritas_bagian" berbentuk "i/n", utamakan konsep dari bagian ke-i dari n bagian bahan (dihitung dari awal), tetap bersumber dari bahan.
 KUALITAS POKOK SOAL: tiap soal menguji satu konsep penting; pokok soal lengkap dan jelas sehingga bisa dijawab tanpa melihat opsi; tidak ambigu; jangan menghilangkan kata sembarang dari kalimat; jangan menanyakan hal sepele (nomor halaman, nama penulis); campurkan tingkat kesulitan (kira-kira 30% mudah, 50% sedang, 20% sulit sesuai jenjang). Beri label "topik" dari penanda [hal | topik] terdekat pada bahan.
 PILIHAN GANDA (mc): ${li.nopt} opsi, tepat satu benar, posisi kunci acak. Pengecoh WAJIB: (1) masuk akal bagi siswa yang belum paham penuh, (2) berasal dari miskonsepsi umum atau konsep yang mirip/berdekatan pada bahan yang sama, (3) salah untuk pertanyaan ini tetapi tidak absurd, (4) sekategori dan sebentuk dengan kunci (panjang, jenis kata, satuan) agar kunci tidak bisa ditebak dari bentuknya, (5) tidak memuat "semua benar", "semua salah", atau "tidak ada jawaban". DILARANG memakai kutipan acak dari bahan, angka/tahun acak, nama penerbit, atau hal yang tidak berkaitan dengan topik soal.
 CERITA/STUDI KASUS (cerita): skenario 2-4 kalimat sesuai usia (tokoh bernama Indonesia, situasi nyata) lalu satu pertanyaan penalaran dengan opsi seperti mc.
@@ -206,6 +229,7 @@ ISIAN: pokok soal lengkap dengan satu titik-titik ......; jawaban 1-3 kata; isi 
 ESAI: pertanyaan terbuka yang meminta penjelasan atau alasan; "ans" berisi kunci 2-4 poin penting.
 MENJODOHKAN (match): hanya SATU soal per set. "q" berupa perintah menjodohkan yang jelas (contoh: "Jodohkan setiap organ pencernaan di kolom A dengan fungsinya di kolom B."). "pairs": tepat ${li.match} pasang [kolom A, kolom B]. Semua baris memakai SATU jenis hubungan yang sama (istilah-pengertian, organ-fungsi, tokoh-peran, penyakit-penyebab, dst). Kolom A singkat (maksimal 5 kata), kolom B singkat (maksimal 12 kata), setiap jawaban hanya cocok dengan satu item A. "extra": ${li.extra} jawaban pengecoh tambahan untuk kolom B yang masuk akal tetapi tidak cocok dengan item A mana pun.
 PEMBAHASAN: tiap soal punya "why": 1-2 kalimat yang menjelaskan mengapa kunci benar dan, untuk mc, miskonsepsi yang diwakili pengecoh terkuat.
+CONTOH BENTUK (hanya bentuk dan mutu pengecoh; jangan pakai isinya): {"type":"mc","topik":"Sistem pencernaan","term":"lambung","q":"Setelah makan nasi, makanan diolah oleh cairan asam di dalam lambung. Apa fungsi utama lambung?","opts":["Mencerna makanan secara kimiawi","Menyerap sari makanan ke darah","Menyerap air dari sisa makanan","Menyalurkan makanan dari mulut"],"ans":"Mencerna makanan secara kimiawi","why":"Lambung mencerna secara kimiawi; menyerap sari makanan tugas usus halus, menyerap air tugas usus besar, menyalurkan makanan tugas kerongkongan."}
 KELUARAN: HANYA JSON array sepanjang rencana_tipe; elemen ke-i bertipe rencana_tipe[i] dan memuat "type". Skema: mc/cerita {"type","topik","term","q","opts":[...],"ans":"persis salah satu opts","why"}; isian {"type","topik","term","q","ans","alt":[],"why"}; esai {"type","topik","term","q","ans","why"}; match {"type","topik","term","q","pairs":[[A,B]],"extra":[B],"why"}.`;
 }
 
@@ -213,7 +237,7 @@ const reviewSystem = (l = {}) => `Kamu editor asesmen yang teliti untuk siswa ${
 
 const gradeSystem = (l = {}) => `Kamu guru yang menilai jawaban esai siswa ${LVN[l.j ?? 0] || 'sekolah'} kelas ${l.k || ''}. Tiap item berisi pertanyaan, kunci, dan jawaban siswa. Beri skor 0 sampai 1 (kelipatan 0.25) berdasarkan kesesuaian makna dengan kunci; toleran pada ejaan dan gaya bahasa; jawaban kosong = 0. Balas HANYA JSON: {"scores":[...]} sepanjang jumlah item, urutan sama.`;
 
-const buildUser = ({ topic, plan, passage }) => JSON.stringify({ topik_besar: topic, rencana_tipe: plan, bahan: passage });
+const buildUser = ({ topic, plan, passage, avoid, part }) => JSON.stringify({ topik_besar: topic, rencana_tipe: plan, ...(part ? { prioritas_bagian: part } : {}), ...(avoid?.length ? { hindari_soal: avoid.slice(0, 40).map(x => String(x).slice(0, 100)) } : {}), bahan: passage });
 
 function normQuiz(raw, plan, topic, l = {}) {
   const li = levelInfo(l), out = [], onlyMatch = plan.every(t => t === 'match');
@@ -251,6 +275,14 @@ function normQuiz(raw, plan, topic, l = {}) {
   return out;
 }
 
+function fitPassage(text, cap) {
+  const t = String(text || '');
+  if (t.length <= cap) return t;
+  const parts = t.split(/\n(?=\[(?:hal|teks))/);
+  const each = Math.max(300, Math.floor(cap / parts.length));
+  return parts.map(p => p.slice(0, each)).join('\n').slice(0, cap);
+}
+
 /*QUIZAI-END*/
 
 const aiKey=()=>{try{return localStorage.getItem('yb:key')||''}catch(e){return ''}};
@@ -258,11 +290,20 @@ const aiMode=()=>API&&T.tok?'server':aiKey()?'direct':'local';
 async function claudeDirect(system,user,max){const mdl=(()=>{try{return localStorage.getItem('yb:model')}catch(e){return ''}})()||'claude-sonnet-5-5';
 const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':aiKey(),'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:mdl,max_tokens:max,system,messages:[{role:'user',content:user}]})});
 const j=await r.json();if(!r.ok)throw new Error((j.error&&j.error.message)||r.status);return j.content.filter(b=>b.type==='text').map(b=>b.text).join('')}
-async function aiQuiz(b,fmt,n,focus){const l=lvl(),plan=typePlan(fmt,n,l),src=await passage(b,focus);
-let raw=parseJSON(await claudeDirect(quizSystem(l),buildUser({topic:b.t,plan,passage:src}),8000));
+const sameQ=(a,b)=>{const f=x=>String(x).toLowerCase().replace(/[^a-z0-9à-ÿ ]/g,'').replace(/\s+/g,' ').slice(0,80);return f(a.q)===f(b.q)};
+async function aiQuiz(b,fmt,n,focus,o={}){const l=lvl(),plan=typePlan(fmt,n,l,o),src=o.src??await passage(b,focus);
+let raw=parseJSON(await claudeDirect(quizSystem(l),buildUser({topic:b.t,plan,passage:src,avoid:o.avoid,part:o.part}),8000));
 try{raw=parseJSON(await claudeDirect(reviewSystem(l),JSON.stringify({bahan:src,soal:raw}),8000))}catch(e){}
 return normQuiz(raw,plan,b.t,l)}
-async function srvQuiz(b,fmt,n,focus){const r=await api('/api/quiz',{body:{items:sh(b.items).slice(0,80),topic:b.t,fmt,n,focus:focus&&sh(focus).slice(0,80),level:lvl(),passage:await passage(b,focus)}});return r.qs||[]}
+async function srvQuiz(b,fmt,n,focus,o={}){const r=await api('/api/quiz',{body:{items:sh(b.items).slice(0,80),topic:b.t,fmt,n,focus:focus&&sh(focus).slice(0,80),level:lvl(),passage:o.src??await passage(b,focus),avoid:o.avoid,offset:o.offset,part:o.part,noMatch:o.noMatch}});return r.qs||[]}
+async function aiBatches(b,fmt,n,focus,mode){const l=lvl(),want=typePlan(fmt,n,l).length,size=mode==='server'?6:10,B=Math.max(1,Math.ceil(want/size)),out=[],src=await passage(b,focus),call=mode==='server'?srvQuiz:aiQuiz;let tries=0;
+if(fmt==='match')return await call(b,fmt,n,focus,{src});
+while(out.length<want&&tries<B+2){const k=Math.min(size,want-out.length),from=out.length+1;
+toast(`AI menyusun soal ${from}–${from+k-1} dari ${want}… (sabar, 20–60 detik per bagian)`,120000);
+const o={src,avoid:out.map(q=>q.q.slice(0,100)),offset:out.length,part:`${Math.min(tries+1,B)}/${B}`,noMatch:out.some(q=>q.type==='match')||(fmt==='campuran'&&out.length>0)};
+let got;try{got=await call(b,fmt,k,focus,o)}catch(e){if(!out.length)throw e;break}
+got.forEach(q=>{if(out.length<want&&!out.some(z=>sameQ(z,q)))out.push(q)});tries++}
+return out}
 async function pdfRange(blob,lo,hi){const u=await loadLib('pdf');pdfjsLib.GlobalWorkerOptions.workerSrc=u.includes('cdnjs')?'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js':'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
 const doc=await pdfjsLib.getDocument({data:await blob.arrayBuffer()}).promise;hi=Math.min(hi,doc.numPages,lo+39);const pp=[];
 for(let p=lo;p<=hi;p++){const pg=await doc.getPage(p);pp.push([p,pdfLines((await pg.getTextContent()).items)])}
@@ -325,7 +366,7 @@ async function trashQ(){if(!API||!T.tok||T.lite||!T.online||!D||!(D.trashQ||[]).
 for(const p of [...D.trashQ]){try{await api('/api/material/delete',{body:{path:p}});D.trashQ=D.trashQ.filter(x=>x!==p)}catch(e){break}}save()}
 function pasteM(){let B=parse($('#pt').value,'Catatan');if(!B.length)B=mkBabs(pageSplit($('#pt').value),'Catatan');if(!B.length)return toast('Teks belum cukup: tulis kalimat definisi (… adalah …) atau format “istilah: definisi”');const n='Catatan-'+(D.mats.length+1)+'.txt';const cc=parseCat(upCat());D.mats.push({id:Date.now(),name:n,size:$('#pt').value.length,comp:Math.round($('#pt').value.length*.7),path:pathOf(n,cc),j:cc.j,k:cc.k,m:cc.m,babs:B,pend:!T.online});save();R()}
 
-function gen(items,t,fmt,n,focus){const L=typeof lvl==='function'?lvl():{},li=levelInfo(L),plan=typePlan(fmt,n,L),out=[],pool=(a=>[...sh(a.filter(x=>x[4]!=='c')),...sh(a.filter(x=>x[4]==='c'))])(focus||items),
+function gen(items,t,fmt,n,focus,noMatch){const L=typeof lvl==='function'?lvl():{},li=levelInfo(L),plan=typePlan(fmt,n,L,{noMatch}),out=[],pool=(a=>[...sh(a.filter(x=>x[4]!=='c')),...sh(a.filter(x=>x[4]==='c'))])(focus||items),
 mask=(s,w)=>{const k=s.toLowerCase().indexOf(w.toLowerCase());return k<0?s:s.slice(0,k)+'......'+s.slice(k+w.length)},
 okT=s=>s.length<=130&&!/jakarta\s*:|\bpress\b|isbn|https?:|penerbit/i.test(s),sameT=(x,y)=>(x[3]||'')===(y[3]||'');
 const buildMatch=()=>{const base=(focus||items).filter(x=>x[4]!=='c'&&x[1].length>=12&&x[1].length<=100&&x[0].split(/\s+/).length<=4&&/^[A-Z0-9]/.test(x[0])&&!/[,;:]$/.test(x[0])&&!/^(?:terjadi|adanya|ada|hal|ini|itu)\b/i.test(x[0])&&!/\b(?:kamu|kita|kalian|tugas|sekarang|berikut|contoh|gambar|tabel)\b/i.test(x[0])&&okT(x[1])),g=new Map();
@@ -336,6 +377,7 @@ return {type:'match',topic:pr[0][3]||t,term:pairs[0][0],q:'Jodohkan istilah di k
 let pi=0;
 for(let i=0;i<plan.length;i++){let f=plan[i];
 if(f==='match'){const m=buildMatch();if(m){out.push(m);continue}f='mc'}
+const rp=Math.floor(pi/pool.length);if(rp===1&&f==='mc')f='cerita';else if(rp>=2&&(f==='mc'||f==='cerita'))f='isian';
 const it=pool[pi++%pool.length],a=it[0],d=it[1],c=it[4]==='c',b={type:f,topic:it[3]||t,term:a};
 if(f==='mc'||f==='cerita'){let o;
 if(c){const ok=x=>x[0].toLowerCase()!==a.toLowerCase()&&!/\s/.test(x[0])&&x[0].length>=5&&(x[0][0]===x[0][0].toLowerCase())===(a[0]===a[0].toLowerCase())&&Math.abs(x[0].length-a.length)<=4&&!d.toLowerCase().includes(x[0].toLowerCase());
@@ -360,10 +402,10 @@ return {score:n?Math.round(sc/n*100):0,wrong:wr,pend}}
 function tick(sec,done){clearInterval(T.tm);T.left=sec;T.tm=setInterval(()=>{T.left--;const e=$('#tm');if(e)e.textContent=mmss(T.left);if(T.left<=0){clearInterval(T.tm);done()}},1000)}
 async function startRead(){if(T.busy)return;const b0=curB();if(!b0||bad(b0))return;T.busy=1;try{await prep(b0)}finally{T.busy=0}const b=curB(),f=sel(b);if(f&&!f.length)return toast('Tidak ada materi pada rentang halaman itu');T.phase='read';tick(T.cfg.lm*60,toQuiz);R()}
 async function toQuiz(){if(T.busy)return;const b0=curB();if(!b0||bad(b0))return;T.busy=1;try{await prep(b0)}finally{T.busy=0}const b=curB(),f=sel(b);if(f&&!f.length)return toast('Tidak ada materi pada rentang halaman itu');startQuiz(b,T.cfg.fmt,T.cfg.n,f)}
-async function startQuiz(b,fmt,n,focus){let qs=[];const mode=aiMode();
-if(mode!=='local'&&T.online){toast('AI sedang menyusun dan memeriksa soal… (20–60 detik)',90000);try{qs=mode==='server'?await srvQuiz(b,fmt,n,focus):await aiQuiz(b,fmt,n,focus);toast('Soal siap: '+qs.length+' soal disusun AI',2500)}catch(e){toast('AI gagal ('+e.message+'); memakai generator lokal',7000)}}
+async function startQuiz(b,fmt,n,focus){let qs=[];const mode=aiMode(),want=typePlan(fmt,n,lvl()).length;
+if(mode!=='local'&&T.online){try{qs=await aiBatches(b,fmt,n,focus,mode);toast(qs.length<want?`AI membuat ${qs.length} dari ${want} soal; sisanya dilengkapi generator lokal`:'Soal siap: '+qs.length+' soal disusun AI',4000)}catch(e){toast('AI gagal ('+e.message+'); memakai generator lokal',7000)}}
 else if(mode!=='local')toast('Offline: memakai generator lokal',3000);
-if(!qs.length)qs=gen(b.items,b.t,fmt,n,focus);
+if(qs.length<want){const need=fmt==='match'?(qs.length?0:n):n-qs.length;if(need>0)qs=qs.concat(gen(b.items,b.t,fmt,need,focus,qs.some(q=>q.type==='match')||(fmt==='campuran'&&qs.length>0)))}
 T.q={bab:b.t,fmt,qs,ans:[],left:T.cfg.qm*60};D.draft=T.q;save();T.phase='quiz';T.tab='learn';tick(T.cfg.qm*60,fin);R()}
 function cancelQ(){const q=T.q,n=q?q.ans.filter(x=>x!=null&&x!=='').length:0,quiz=T.phase==='quiz';
 if(!confirm(quiz?'Batalkan latihan ini?'+(n?` ${n} jawaban yang sudah diisi akan dibuang dan tidak dicatat di riwayat.`:''):'Batalkan sesi belajar ini?'))return;
@@ -381,7 +423,7 @@ const b=babs().find(x=>x.items.some(it=>(it[3]||x.t)===t));if(!b)return toast('B
 const inT=b.items.filter(x=>(x[3]||b.t)===t),foc=inT.filter(x=>terms.has(x[0]));T.done=false;startQuiz(b,top(y),5,foc.length?foc:inT)}
 
 function learnView(){const list=fixCfg(),bs=babs(),p=P(),c=T.cfg,tone={kid1:'Hebat! Ayo baca pelan-pelan ya 🌟',kid2:'Siap menjelajah materi? 🚀',mid:'Pelajari poin-poin berikut.',senior:'Fokus pada konsep inti.'}[theme(p)];
-if(T.phase==='read'){const b=curB();return `<div class=card><div class=row><b>${esc(b.t)}</b><span class=tm>⏱ <span id=tm>${mmss(T.left)}</span></span><button class=s onclick=cancelQ()>✖ Batalkan</button></div><p class=m>${tone}</p>${T.cfg.p1||T.cfg.p2?`<p class=m>Halaman ${T.cfg.p1||'awal'} s.d. ${T.cfg.p2||'akhir'}${b.sim?' (OCR per halaman masih simulasi: materi contoh dipakai untuk rentang ini)':''}</p>`:''}<ul>${(sel(b)||b.items).map(i=>`<li>${i[4]==='c'?hl(i[1],i[0]):`<b>${esc(i[0])}</b>: ${esc(i[1])}`}${b.sim?'':` <span class=m>(hal. ${pg(i,b.items.indexOf(i))})</span>`}</li>`).join('')}</ul><button onclick="clearInterval(T.tm);toQuiz()">Lanjut ke soal ▶</button> <button class=g onclick=cancelQ()>Batalkan</button></div>`}
+if(T.phase==='read'){const b=curB();return `<div class=card><div class=row><b>${esc(b.t)}</b><span class=tm>⏱ <span id=tm>${mmss(T.left)}</span></span><button class=s onclick=cancelQ()>✖ Batalkan</button></div><p class=m>${tone}</p>${T.cfg.p1||T.cfg.p2?`<p class=m>Halaman ${T.cfg.p1||'awal'} s.d. ${T.cfg.p2||'akhir'}${b.sim?' (OCR per halaman masih simulasi: materi contoh dipakai untuk rentang ini)':''}</p>`:''}${readList(b)}<button onclick="clearInterval(T.tm);toQuiz()">Lanjut ke soal ▶</button> <button class=g onclick=cancelQ()>Batalkan</button></div>`}
 if(T.phase==='quiz'){const q=T.q;return `<div class=card><div class=row><b>${esc(q.bab)}</b><span class=tm>⏱ <span id=tm>${mmss(T.left)}</span></span><button class=s onclick=cancelQ()>✖ Batalkan</button></div><p class=m>Jawaban tersimpan otomatis, juga saat offline.</p></div>`+q.qs.map((x,i)=>`<div class=card><p><b>${i+1}.</b> ${esc(x.q)}</p>`+(x.opts?x.opts.map((o,j)=>`<label class=o><input type=radio name=q${i} ${q.ans[i]===o?'checked':''} onchange="A(${i},${j})"> ${esc(o)}</label>`).join(''):x.pairs?x.pairs.map((p,j)=>`<div class=row><span>${esc(p[0])}</span><select onchange="M(${i},${j},this.value)"><option value="">pilih…</option>${x.defs.map((d,k)=>`<option value=${k} ${(q.ans[i]||{})[j]===d?'selected':''}>${esc(d)}</option>`).join('')}</select></div>`).join(''):x.type==='esai'?`<textarea rows=3 oninput="A(${i},this.value,1)">${esc(q.ans[i]||'')}</textarea>`:`<input value="${esc(q.ans[i]||'')}" oninput="A(${i},this.value,1)">`)+`</div>`).join('')+`<button onclick=fin()>Kumpulkan ✔</button> <button class=g onclick=cancelQ()>Batalkan latihan</button>`}
 if(T.phase==='res'){const s=T.res;return `<div class=card><div class=big>${s.score}</div><p>${esc(s.bab)} · ${FM[s.fmt]}</p>${s.pend?`<p class=ban>${s.pend} soal esai menunggu penilaian AI saat online.</p>`:''}<button class=g onclick="ex('json')">JSON</button> <button class=g onclick="ex('csv')">CSV</button> <button class=g onclick="try{print()}catch(e){}">Cetak/PDF</button> <button onclick="T.phase='idle';R()">Latihan baru</button>${T.out?`<textarea rows=6 readonly>${esc(T.out)}</textarea>`:''}</div><div class=card><h3>Pembahasan</h3>${s.qs.map((q,i)=>`<p><b>${i+1}.</b> ${esc(q.q)}<br><span class=m>Kunci: ${q.pairs?q.pairs.map(p=>esc(p[0])+' = '+esc(p[1])).join('; '):esc(q.ans)}</span>${q.why?`<br><span class=m>💡 ${esc(q.why)}</span>`:''}</p>`).join('')}</div>`}
 return `<div class=card><h3>Atur sesi belajar</h3>${bs.length?`<label>Jenjang dan kelas<select onchange="T.cfg.cat=this.value;T.cfg.p1=T.cfg.p2='';R()"><option value=all ${c.cat==='all'?'selected':''}>Semua bahan</option>${catList().map(([k,l])=>`<option value="${k}" ${c.cat===k?'selected':''}>${esc(l)}</option>`).join('')}</select></label>
@@ -390,7 +432,7 @@ return `<div class=card><h3>Atur sesi belajar</h3>${bs.length?`<label>Jenjang da
 <label class=o><input type=checkbox ${c.ocr?'checked':''} onchange="T.cfg.ocr=this.checked"> Ikut baca teks di dalam gambar (OCR) pada halaman terpilih</label>
 <div class=row><label>Menit materi<input type=number min=1 value=${c.lm} oninput="T.cfg.lm=+this.value||10"></label><label>Menit soal<input type=number min=1 value=${c.qm} oninput="T.cfg.qm=+this.value||10"></label><label>Jumlah soal<input type=number min=1 max=20 value=${c.n} oninput="T.cfg.n=+this.value||5"></label></div>
 <label>Format soal<select onchange="T.cfg.fmt=this.value">${Object.entries(FM).map(([k,v])=>`<option value=${k} ${c.fmt===k?'selected':''}>${v}</option>`).join('')}</select></label>
-<p class=m>${aiMode()==='local'?'⚠ Soal dibuat generator lokal (sederhana). Untuk soal berkualitas ujian, aktifkan AI lewat tombol ⚙ AI di atas.':'✨ Soal disusun dan diperiksa AI ('+(aiMode()==='server'?'lewat server':'memakai kunci Anda')+'), sekitar 20–60 detik.'}</p><button onclick=startRead()>Mulai belajar materi</button> <button class=g onclick=toQuiz()>Langsung latihan</button> ${D.draft?`<button class=g onclick=resume()>Lanjutkan sesi tersimpan</button>`:''}`:'<p class=m>Unggah materi dulu.</p>'}</div>`}
+<p class=m>${aiMode()==='local'?'⚠ Soal dibuat generator lokal (sederhana). Untuk soal berkualitas ujian, aktifkan AI lewat tombol ⚙ AI di atas.':'✨ Soal disusun dan diperiksa AI ('+(aiMode()==='server'?'lewat server':'memakai kunci Anda')+'), disusun bertahap (20 soal bisa 2–4 menit).'}</p><button onclick=startRead()>Mulai belajar materi</button> <button class=g onclick=toQuiz()>Langsung latihan</button> ${D.draft?`<button class=g onclick=resume()>Lanjutkan sesi tersimpan</button>`:''}`:'<p class=m>Unggah materi dulu.</p>'}</div>`}
 function ex(k){const s=T.res,t=k==='json'?JSON.stringify({profil:P().n,bab:s.bab,skor:s.score,waktu:s.at,soal:s.qs.map((q,i)=>({jenis:q.type,tanya:q.q,jawab:s.ans[i]??null,kunci:q.ans||q.pairs}))},null,1):['no,jenis,topik,jawaban'].concat(s.qs.map((q,i)=>[i+1,q.type,q.topic,JSON.stringify(s.ans[i]??'')].map(x=>`"${String(x).replace(/"/g,'""')}"`).join(','))).join('\n');
 T.out=t;try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t]));a.download='hasil.'+k;a.click()}catch(e){}R();toast('Data siap; salin dari kotak jika unduhan tidak berjalan')}
 
