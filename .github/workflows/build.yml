@@ -19,7 +19,7 @@ jobs:
       - name: Isi alamat backend
         shell: bash
         run: |
-          echo "window.YB_API='${{ vars.API_URL }}';" > www/config.js
+          if [ -n "${{ vars.API_URL }}" ]; then echo "window.YB_API='${{ vars.API_URL }}';" > www/config.js; fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -33,7 +33,7 @@ jobs:
       - name: Isi alamat backend
         shell: bash
         run: |
-          echo "window.YB_API='${{ vars.API_URL }}';" > www/config.js
+          if [ -n "${{ vars.API_URL }}" ]; then echo "window.YB_API='${{ vars.API_URL }}';" > www/config.js; fi
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -52,7 +52,7 @@ jobs:
       - name: Isi alamat backend
         shell: bash
         run: |
-          echo "window.YB_API='${{ vars.API_URL }}';" > www/config.js
+          if [ -n "${{ vars.API_URL }}" ]; then echo "window.YB_API='${{ vars.API_URL }}';" > www/config.js; fi
       - uses: actions/setup-node@v4
         with:
           node-version: 20
