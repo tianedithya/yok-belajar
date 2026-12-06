@@ -47,7 +47,7 @@ function bad(b){const mx=b.pages,a=+T.cfg.p1||0,z=+T.cfg.p2||0;if(mx&&(a>mx||z>m
 function sel(b){if(!(T.cfg.p1||T.cfg.p2))return null;if(b.sim)return b.items;const lo=+T.cfg.p1||1,hi=+T.cfg.p2||1e9;return b.items.filter((it,i)=>pg(it,i)>=lo&&pg(it,i)<=hi)}
 const pendN=()=>Object.values(D.hist).flat().filter(s=>s.pend).length+D.mats.filter(f=>f.pend).length;
 
-const VER='2026-12-09c',API=(window.YB_API||'').replace(/\/$/,''),lvl=()=>{const p=P();return p?{j:p.j,k:p.k,m:p.m}:{}};
+const VER='2026-12-10',API=(window.YB_API||'').replace(/\/$/,''),lvl=()=>{const p=P();return p?{j:p.j,k:p.k,m:p.m}:{}};
 async function api(path,o={}){const fd=o.body instanceof FormData,h=fd?{}:{'Content-Type':'application/json'};if(T.tok)h.Authorization='Bearer '+T.tok;
 const r=await fetch(API+path,{method:'POST',headers:h,body:fd?o.body:JSON.stringify(o.body||{})});
 if(r.status===401&&T.tok){logout();toast('Sesi berakhir, silakan masuk lagi')}
@@ -206,7 +206,12 @@ function docMateri(b,items,rng){let o=wp('Rangkuman Materi',{st:'Title'})+wp([ru
 let last=null;items.slice().sort((x,y)=>(x[2]||0)-(y[2]||0)).forEach(i=>{const tp=i[3]||b.t;if(tp!==last){o+=wp(tp,{st:'Heading2'});last=tp}
 o+=wp([run('•  '),...(i[4]==='c'?hlRuns(i[1],i[0]):[run(i[0],{b:1}),run(': '+i[1])]),...(b.sim||!i[2]?[]:[run(`  (hal. ${i[2]})`,{c:'7F7F7F',sz:18})])],{ind:360,hang:240,after:60})});
 return makeDocx(o+wp('',{after:120})+wp('Dibuat dengan YOK BELAJAR! Rangkuman disusun otomatis dari bahan ajar; cocokkan kembali dengan buku.',{i:1,c:'7F7F7F',sz:18}))}
-function dlBlob(blob,name){try{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);toast('Mengunduh '+name,4000)}catch(e){toast('Unduhan tidak didukung di sini. Buka aplikasi lewat Chrome atau Windows.',6000)}}
+async function dlBlob(blob,name){const C=window.Capacitor;
+if(C&&C.isNativePlatform&&C.isNativePlatform()&&C.Plugins&&C.Plugins.Filesystem&&C.Plugins.Share){
+try{const b64=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=no;r.readAsDataURL(blob)});
+const w=await C.Plugins.Filesystem.writeFile({path:name,data:b64,directory:'CACHE'});await C.Plugins.Share.share({title:name,url:w.uri,dialogTitle:'Simpan atau bagikan file'});return}
+catch(e){const m=String((e&&e.message)||e);if(!/cancel/i.test(m))toast('Gagal menyimpan file: '+m,6000);return}}
+try{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);toast('Mengunduh '+name,4000)}catch(e){toast('Unduhan tidak didukung di sini. Buka aplikasi lewat Chrome atau Windows.',6000)}}
 const safe=n=>String(n).replace(/[\\/:*?"<>|]+/g,'').replace(/\s+/g,' ').trim().slice(0,70)||'bahan';
 function dlMateri(){const b=curB();if(!b)return toast('Pilih bahan ajar dulu');if(bad(b))return;const items=(sel(b)||b.items).slice();if(!items.length)return toast('Tidak ada materi pada rentang itu');
 const rng=(T.cfg.p1||T.cfg.p2)?`${T.cfg.p1||1}–${T.cfg.p2||'akhir'}`:'';dlBlob(docMateri(b,items,rng),`Materi - ${safe(b.t)}${rng?' (hal '+rng+')':''}.docx`)}
