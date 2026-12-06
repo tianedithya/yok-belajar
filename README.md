@@ -81,3 +81,22 @@ Untuk keluarga tanpa biaya. `render.yaml` di akar repo sudah disetel untuk mode 
 
 ### Memastikan versi terbaru dan server tersambung
 Layar login menampilkan baris **Versi ... · server tersambung** (atau *mode demo*). Alamat server diisi lewat variabel GitHub `API_URL` atau langsung di `www/config.js`.
+
+### Jumlah soal & rangkuman materi
+- **Jumlah soal selalu sesuai permintaan.** AI menyusun soal bertahap (6 soal per bagian di Mode Lite) sambil menghindari soal yang sudah ada; bila AI kurang atau gagal di tengah jalan, sisanya dilengkapi generator lokal sehingga totalnya tetap sama. Soal menjodohkan hanya satu per set.
+- **Rangkuman materi disaring.** Kalimat berikut dibuang: perintah kegiatan ("Buatlah…", "Tambahkan…"), pertanyaan/tugas, kalimat yang bergantung pada kalimat sebelumnya ("Selain itu…", "…tersebut"), kalimat tanpa subjek atau menggantung, judul yang menempel pada kalimat, dan kalimat berkata ganti "kamu/kalian". Rangkuman dikelompokkan per topik. Hanya sedikit butir yang tersisa pada halaman yang banyak berisi kegiatan; soal AI tidak terbatas pada rangkuman ini karena membaca teks halamannya langsung.
+
+### Unduh Word (.docx)
+Dibuat langsung di browser (tanpa server, bisa offline), dan terbuka di Microsoft Word, LibreOffice, maupun Google Docs.
+- **Materi:** tombol *Unduh materi (Word)* di layar Atur sesi dan di layar rangkuman. Isinya rangkuman sesuai bahan dan rentang halaman, dikelompokkan per topik.
+- **Soal:** tombol *Unduh soal (Word)* saat latihan berlangsung, dan *Soal (Word)* di halaman hasil. Berisi kolom nama/kelas/tanggal, soal bernomor, pilihan A-E, titik-titik isian, baris esai, dan tabel menjodohkan.
+- **Soal + kunci:** tombol *Soal + kunci (Word)* di halaman hasil. Halaman kedua memuat kunci, pembahasan, nilai, dan jawaban anak lengkap dengan tanda benar/salah (bahan evaluasi).
+- **Riwayat:** di tab Dashboard ada daftar 8 latihan terakhir dengan tombol unduh Soal dan Soal + Kunci, jadi hasil latihan lama tetap bisa dicetak.
+- Aplikasi Android (APK) belum diuji untuk unduhan; bila gagal, buka lewat Chrome atau pasang dari tombol Install.
+
+### Rilis APK Android di GitHub
+Build APK dijalankan otomatis (GitHub Actions) setiap kali ada **tag versi** (`v1.0.0`, `v1.0.1`, ...) atau lewat tombol *Run workflow*. Hasilnya dilampirkan ke halaman **Releases**.
+- **Tanpa pengaturan tambahan:** APK dibuat dengan kunci otomatis (debug). Bisa dipasang, tetapi pembaruan berikutnya harus **uninstall dulu** (data belajar di HP ikut hilang) karena kuncinya berbeda tiap build.
+- **Disarankan sebelum dibagikan:** buat kunci sendiri sekali, simpan di GitHub Secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`). Workflow lalu menandatangani APK dengan kunci itu, dan pembaruan bisa dipasang di atas versi lama tanpa kehilangan data. Simpan file kunci dan kata sandinya baik-baik.
+- `versionName` mengikuti nama tag, `versionCode` mengikuti nomor run.
+- Unduhan Word di aplikasi Android memakai menu **Bagikan** (Simpan ke Drive/Files/WhatsApp) lewat plugin Capacitor Filesystem + Share.

@@ -14,16 +14,37 @@
     "@capacitor/android": "^6.1.0",
     "@capacitor/cli": "^6.1.0",
     "@capacitor/core": "^6.1.0",
+    "@capacitor/filesystem": "^6.0.0",
+    "@capacitor/share": "^6.0.0",
     "electron": "^31.0.0",
     "electron-builder": "^24.13.3"
   },
   "build": {
     "appId": "com.yokbelajar.app",
     "productName": "YOK BELAJAR",
-    "directories": { "output": "dist" },
-    "files": ["electron/**/*", "www/**/*", "build/icon.png", "package.json"],
-    "win": { "target": ["nsis", "portable"], "icon": "build/icon.png" },
-    "nsis": { "oneClick": true, "perMachine": false, "artifactName": "YOK-BELAJAR-Setup-${version}.${ext}" },
-    "portable": { "artifactName": "YOK-BELAJAR-Portable-${version}.${ext}" }
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "electron/**/*",
+      "www/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "YOK-BELAJAR-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "YOK-BELAJAR-Portable-${version}.${ext}"
+    }
   }
 }
