@@ -78,3 +78,6 @@ Untuk keluarga tanpa biaya. `render.yaml` di akar repo sudah disetel untuk mode 
 - **AI:** Groq (model berformat OpenAI) dengan daftar model cadangan (`AI_MODELS`) dan percobaan ulang otomatis saat kena batas per menit. Soal tetap disusun lalu diperiksa dua tahap.
 - **Batas pemakaian:** `AI_DAILY_LIMIT` panggilan per kode akses per hari (bawaan 60) agar kuota gratis tidak habis.
 - **Pembacaan file:** dilakukan di perangkat (teks PDF, OCR gambar), bukan oleh server.
+
+### Memastikan versi terbaru dan server tersambung
+Layar login menampilkan baris **Versi ... · server tersambung** (atau *mode demo*). Alamat server diisi lewat variabel GitHub `API_URL` atau langsung di `www/config.js`.

@@ -47,7 +47,7 @@ function bad(b){const mx=b.pages,a=+T.cfg.p1||0,z=+T.cfg.p2||0;if(mx&&(a>mx||z>m
 function sel(b){if(!(T.cfg.p1||T.cfg.p2))return null;if(b.sim)return b.items;const lo=+T.cfg.p1||1,hi=+T.cfg.p2||1e9;return b.items.filter((it,i)=>pg(it,i)>=lo&&pg(it,i)<=hi)}
 const pendN=()=>Object.values(D.hist).flat().filter(s=>s.pend).length+D.mats.filter(f=>f.pend).length;
 
-const API=(window.YB_API||'').replace(/\/$/,''),lvl=()=>{const p=P();return p?{j:p.j,k:p.k,m:p.m}:{}};
+const VER='2026-12-07',API=(window.YB_API||'').replace(/\/$/,''),lvl=()=>{const p=P();return p?{j:p.j,k:p.k,m:p.m}:{}};
 async function api(path,o={}){const fd=o.body instanceof FormData,h=fd?{}:{'Content-Type':'application/json'};if(T.tok)h.Authorization='Bearer '+T.tok;
 const r=await fetch(API+path,{method:'POST',headers:h,body:fd?o.body:JSON.stringify(o.body||{})});
 if(r.status===401&&T.tok){logout();toast('Sesi berakhir, silakan masuk lagi')}
@@ -65,7 +65,7 @@ function net(){T.online=!T.online;R();if(T.online)sync()}
 addEventListener('online',()=>{if(D){T.online=true;sync()}});addEventListener('offline',()=>{T.online=false;if(D)R()});
 
 function R(){applyTheme();const a=$('#app');
-if(!T.email){a.innerHTML=`<div class=card><h1>📚 YOK BELAJAR!</h1><p class=m>${T.ticket?(T.lite?'Masukkan kode akses yang diberikan pembuat aplikasi.':'Kode 6 digit sudah dikirim ke '+esc(T.em)+'.'):'Masuk dengan email. Semua data terikat pada email ini.'}</p>${T.ticket?`<input id=cd inputmode=numeric placeholder="${T.lite?'Kode akses':'Kode 6 digit'}" onkeydown="if(event.key==='Enter')verify()"><button onclick=verify()>Verifikasi</button> <button class=g onclick="T.ticket='';R()">Ganti email</button>`:`<input id=em type=email placeholder="email@contoh.com" onkeydown="if(event.key==='Enter')login()"><button onclick=login()>${API?'Lanjut':'Masuk'}</button>`}</div>`;return}
+if(!T.email){a.innerHTML=`<div class=card><h1>📚 YOK BELAJAR!</h1><p class=m>${T.ticket?(T.lite?'Masukkan kode akses yang diberikan pembuat aplikasi.':'Kode 6 digit sudah dikirim ke '+esc(T.em)+'.'):'Masuk dengan email. Semua data terikat pada email ini.'}</p>${T.ticket?`<input id=cd inputmode=numeric placeholder="${T.lite?'Kode akses':'Kode 6 digit'}" onkeydown="if(event.key==='Enter')verify()"><button onclick=verify()>Verifikasi</button> <button class=g onclick="T.ticket='';R()">Ganti email</button>`:`<input id=em type=email placeholder="email@contoh.com" onkeydown="if(event.key==='Enter')login()"><button onclick=login()>${API?'Lanjut':'Masuk'}</button>`}<p class=m style='margin-top:14px'>Versi ${VER} · ${API?'server tersambung':'mode demo (server belum tersambung)'}</p></div>`;return}
 const p=P();
 let h=`<header><b>📚 YOK BELAJAR!</b><span class=m>${esc(T.email)}</span><button class="s ${T.online?'on':'off'}" onclick=net()>${T.online?'● Online':'○ Offline'}</button><button class=s onclick="T.showAI=!T.showAI;R()">⚙ AI</button><button class=s onclick=logout()>Keluar</button></header>`;
 if(T.showAI)h+=aiPanel();
