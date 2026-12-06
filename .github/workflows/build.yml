@@ -10,6 +10,7 @@ permissions:
   id-token: write
 jobs:
   web:
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -27,6 +28,7 @@ jobs:
       - id: deploy
         uses: actions/deploy-pages@v4
   windows:
+    if: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -46,7 +48,14 @@ jobs:
           name: YOK-BELAJAR-Windows
           path: dist/*.exe
   android:
+    if: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - name: Isi alamat backend
@@ -62,16 +71,36 @@ jobs:
           java-version: 17
       - run: npm install
       - run: npx cap add android
+      - name: Nomor versi aplikasi
+        shell: bash
+        run: |
+          case "$GITHUB_REF" in refs/tags/v*) VN="${GITHUB_REF_NAME#v}" ;; *) VN="0.0.${GITHUB_RUN_NUMBER}" ;; esac
+          sed -i "s/versionCode [0-9][0-9]*/versionCode ${GITHUB_RUN_NUMBER}/; s/versionName \"[^\"]*\"/versionName \"${VN}\"/" android/app/build.gradle
+          grep -n "versionCode\|versionName" android/app/build.gradle
       - run: npx cap sync android
-      - run: chmod +x gradlew && ./gradlew assembleDebug
+      - name: Bangun APK
+        shell: bash
         working-directory: android
-      - run: cp android/app/build/outputs/apk/debug/app-debug.apk YOK-BELAJAR.apk
+        run: |
+          chmod +x gradlew
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | tr -d '\r' | grep -v -- '-----' | tr -d '\n ' | base64 -d > "$RUNNER_TEMP/release.jks"
+            ./gradlew assembleRelease
+            BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+            "$BT/zipalign" -p -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+            "$BT/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias "$KS_ALIAS" --ks-pass env:KS_PASS --key-pass env:KEY_PASS --out ../YOK-BELAJAR.apk "$RUNNER_TEMP/aligned.apk"
+            echo "APK ditandatangani dengan kunci milik sendiri (bisa diperbarui tanpa uninstall)"
+          else
+            ./gradlew assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk ../YOK-BELAJAR.apk
+            echo "APK dengan kunci otomatis (pembaruan berikutnya harus uninstall dulu)"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: YOK-BELAJAR-Android
           path: YOK-BELAJAR.apk
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: ${{ always() && startsWith(github.ref, 'refs/tags/v') && (needs.android.result == 'success' || needs.windows.result == 'success') }}
     needs: [windows, android]
     runs-on: ubuntu-latest
     steps:
@@ -82,6 +111,7 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           files: out/*
+          generate_release_notes: true
   backend-test:
     runs-on: ubuntu-latest
     steps:
