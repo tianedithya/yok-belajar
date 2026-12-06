@@ -16,10 +16,14 @@ export function levelInfo(l = {}) {
     style: `bahasa akademik ringkas; stimulus berupa kasus, data, atau situasi${jur}` };
 }
 
-export const typePlan = (fmt, n, l) => {
+export const typePlan = (fmt, n, l, o = {}) => {
   if (fmt === 'match') return Array(Math.min(3, Math.max(1, Math.ceil(n / levelInfo(l).match)))).fill('match');
   let m = 0;
-  return Array.from({ length: n }, (_, i) => { let t = TYPES.includes(fmt) ? fmt : TYPES[i % 5]; if (t === 'match' && m++ >= 1) t = 'mc'; return t; });
+  return Array.from({ length: n }, (_, i) => {
+    let t = TYPES.includes(fmt) ? fmt : TYPES[((o.offset || 0) + i) % 5];
+    if (t === 'match' && (o.noMatch || m++ >= 1)) t = 'mc';
+    return t;
+  });
 };
 
 export function parseJSON(t) {
@@ -35,6 +39,7 @@ export function quizSystem(l = {}) {
 Gaya bahasa: ${li.style}. Level kognitif: ${li.bloom}. Nada pembahasan: ${li.tone}.
 
 SUMBER: gunakan HANYA isi "bahan" yang diberikan sebagai dasar kunci jawaban. Abaikan bagian yang bukan materi (daftar pustaka, penerbit, nomor halaman, instruksi kegiatan, label gambar, percakapan balon, ucapan).
+Jika ada "hindari_soal", jangan membuat soal yang sama atau sangat mirip dengan daftar itu; pilih konsep lain. Jika ada "prioritas_bagian" berbentuk "i/n", utamakan konsep dari bagian ke-i dari n bagian bahan (dihitung dari awal), tetap bersumber dari bahan.
 KUALITAS POKOK SOAL: tiap soal menguji satu konsep penting; pokok soal lengkap dan jelas sehingga bisa dijawab tanpa melihat opsi; tidak ambigu; jangan menghilangkan kata sembarang dari kalimat; jangan menanyakan hal sepele (nomor halaman, nama penulis); campurkan tingkat kesulitan (kira-kira 30% mudah, 50% sedang, 20% sulit sesuai jenjang). Beri label "topik" dari penanda [hal | topik] terdekat pada bahan.
 PILIHAN GANDA (mc): ${li.nopt} opsi, tepat satu benar, posisi kunci acak. Pengecoh WAJIB: (1) masuk akal bagi siswa yang belum paham penuh, (2) berasal dari miskonsepsi umum atau konsep yang mirip/berdekatan pada bahan yang sama, (3) salah untuk pertanyaan ini tetapi tidak absurd, (4) sekategori dan sebentuk dengan kunci (panjang, jenis kata, satuan) agar kunci tidak bisa ditebak dari bentuknya, (5) tidak memuat "semua benar", "semua salah", atau "tidak ada jawaban". DILARANG memakai kutipan acak dari bahan, angka/tahun acak, nama penerbit, atau hal yang tidak berkaitan dengan topik soal.
 CERITA/STUDI KASUS (cerita): skenario 2-4 kalimat sesuai usia (tokoh bernama Indonesia, situasi nyata) lalu satu pertanyaan penalaran dengan opsi seperti mc.
@@ -50,7 +55,7 @@ export const reviewSystem = (l = {}) => `Kamu editor asesmen yang teliti untuk s
 
 export const gradeSystem = (l = {}) => `Kamu guru yang menilai jawaban esai siswa ${LVN[l.j ?? 0] || 'sekolah'} kelas ${l.k || ''}. Tiap item berisi pertanyaan, kunci, dan jawaban siswa. Beri skor 0 sampai 1 (kelipatan 0.25) berdasarkan kesesuaian makna dengan kunci; toleran pada ejaan dan gaya bahasa; jawaban kosong = 0. Balas HANYA JSON: {"scores":[...]} sepanjang jumlah item, urutan sama.`;
 
-export const buildUser = ({ topic, plan, passage }) => JSON.stringify({ topik_besar: topic, rencana_tipe: plan, bahan: passage });
+export const buildUser = ({ topic, plan, passage, avoid, part }) => JSON.stringify({ topik_besar: topic, rencana_tipe: plan, ...(part ? { prioritas_bagian: part } : {}), ...(avoid?.length ? { hindari_soal: avoid.slice(0, 40).map(x => String(x).slice(0, 100)) } : {}), bahan: passage });
 
 // Validasi & normalisasi keluaran AI agar sesuai skema aplikasi.
 export function normQuiz(raw, plan, topic, l = {}) {

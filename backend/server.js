@@ -169,10 +169,10 @@ app.post('/api/material/delete', auth, async (req, res) => {
 /* ---------- Soal & penilaian esai oleh AI ---------- */
 app.post('/api/quiz', auth, cap, async (req, res) => {
   try {
-    const { items = [], topic = '', fmt, n, focus, level, passage } = req.body;
-    const num = Math.min(Math.max(+n || 5, 1), maxQuestions()), plan = typePlan(fmt, num, level), cap = passageCap();
+    const { items = [], topic = '', fmt, n, focus, level, passage, avoid = [], part, noMatch, offset } = req.body;
+    const num = Math.min(Math.max(+n || 5, 1), maxQuestions()), plan = typePlan(fmt, num, level, { noMatch: !!noMatch, offset: +offset || 0 }), cap = passageCap();
     const src = fitPassage(String(passage || ''), cap) || (focus?.length ? focus : items).slice(0, 80).map(x => `${x[0]}: ${x[1]}`).join('\n').slice(0, cap);
-    let raw = parseJSON(await claude(quizSystem(level), buildUser({ topic, plan, passage: src }), 8000));
+    let raw = parseJSON(await claude(quizSystem(level), buildUser({ topic, plan, passage: src, avoid: Array.isArray(avoid) ? avoid : [], part: part ? String(part).slice(0, 12) : undefined }), 8000));
     try { raw = parseJSON(await claude(reviewSystem(level), JSON.stringify({ bahan: fitPassage(src, Math.min(cap, 6000)), soal: raw }), 8000)); }   // tahap 2: editor memeriksa & memperbaiki
     catch (e) { console.error('tinjauan gagal, memakai hasil tahap 1:', e.message); }
     res.json({ qs: normQuiz(raw, plan, topic, level) });
